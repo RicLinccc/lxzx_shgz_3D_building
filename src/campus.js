@@ -22,7 +22,7 @@ function addSports(campus) {
   function circle(brush,left,depth,radius) {
     brush.beginPath();brush.arc(left,depth,radius,0,Math.PI*2);brush.stroke();
   }
-  surface(955,305,170,302,.055,brush=>{
+  surface(968,305,170,302,.055,brush=>{
     function oval(inset,color) {
       brush.beginPath();
       brush.roundRect(inset,inset,170-inset*2,302-inset*2,85-inset);
@@ -69,6 +69,16 @@ function addSports(campus) {
       brush.beginPath();brush.moveTo(10.5,y+9);brush.lineTo(10.5,y+28);brush.stroke();
       brush.beginPath();brush.moveTo(1.6,y+9);brush.lineTo(19.4,y+9);brush.moveTo(1.6,y+28);brush.lineTo(19.4,y+28);brush.stroke();
     }
+  });
+  // 东南角小足球场（用户截图右下角）：红底绿场，随跑道微倾 .055
+  surface(875,450,20,36,.055,brush=>{
+    brush.fillStyle='#8f3a37';brush.fillRect(0,0,20,36);
+    brush.fillStyle='#2f8a63';brush.fillRect(2,2,16,32);
+    brush.strokeStyle='#f4f6f2';brush.lineWidth=.5;
+    brush.strokeRect(2,2,16,32);
+    brush.beginPath();brush.moveTo(2,18);brush.lineTo(18,18);brush.stroke();
+    circle(brush,10,18,2.6);
+    brush.strokeRect(5.5,2,9,4.2);brush.strokeRect(5.5,29.8,9,4.2);
   });
 }
 
@@ -131,8 +141,8 @@ export function buildCampus(scene) {
     mesh.receiveShadow = true;
     campus.add(mesh);
   }
-  const boundary = [[40,435],[93,169],[149,165],[165,67],[259,62],[411,97],[548,143],[830,149],[1002,140],[1048,152],[1092,443],[1068,469],[854,491],[157,490],[76,471]];
-  const baseOutline=[...boundary.slice(0,12),[1101,487],[1101,523],[160,523],[110,516],[62,492],[22,467],[12,464],[12,426]];
+  const boundary = [[40,435],[93,169],[149,165],[165,67],[259,62],[411,97],[548,143],[830,149],[1002,140],[1070,152],[1112,443],[1068,469],[854,491],[157,490],[76,471]];
+  const baseOutline=[...boundary.slice(0,12),[1120,487],[1120,523],[160,523],[110,516],[62,492],[22,467],[12,464],[12,426]];
   shape(baseOutline,-19,11,0xe1e8e6,3);
   shape(baseOutline,-6,5,0x8cb575,1);
   const path = 0xede6d7, asphalt = 0xa0acb3, lawn = 0x96c776, dark = 0x50677a;
@@ -149,7 +159,15 @@ export function buildCampus(scene) {
   road([339,331],[339,447],9);
   road([390,221],[390,331],11);
   road([474,330],[474,487],26);
-  road([811,193],[811,345]);
+  road([811,150],[811,345]);
+  // 北侧通道跨河道小桥（x=811）：桥面与两侧栏杆（视频左上角）
+  box(811,182,0.2,14,38,0.5,path);
+  for(const side of [-1,1]) {
+    const rx=811+side*8.7;
+    line([rx,164],[rx,200],.2,2.3,.2,0xf1efe8);
+    line([rx,164],[rx,200],.16,1.4,.16,0xe9e6dd);
+    for(let z=164;z<=200;z+=6) put(round,0xe9e6dd,rx,1.15,z,.2,2.2,.2);
+  }
   road([676,333],[676,422]);
   road([525,448],[631,448],11);
   road([692,448],[757,448],11);
@@ -425,6 +443,13 @@ export function buildCampus(scene) {
   westPlaque.rotation.y=westAngle;
   westPlaque.position.set(58-1.24,6.3,453+1.24);
   campus.add(westPlaque);
+  // 北墙小门（x=811 北侧通道入口；视频左上角）
+  put(round,0xf2f0ea,802.8,3.0,148,.7,6.0,.7);
+  put(round,0xf2f0ea,819.2,3.0,148,.7,6.0,.7);
+  box(811,148,5.9,18,1.8,.8,0xf5f3ee);
+  box(811,148,4.6,12.5,.4,.7,0xc9403a);
+  box(806.9,148,0.3,7.4,.3,3.4,0x4f6058);
+  box(815.1,148,0.3,7.4,.3,3.4,0x4f6058);
 
   function curve(points,closed=false) {
     return new THREE.CatmullRomCurve3(points.map(([left,depth])=>new THREE.Vector3(left,0,depth)),closed);
@@ -541,7 +566,7 @@ export function buildCampus(scene) {
   }
   for(let left=546;left<602;left+=16) box(left,332,2.5,8,.9,.1,0xfff8db);
 
-  const street=curve([[16,445],[45,454],[82,482],[125,501],[165,505],[430,505],[614,504],[802,506],[945,504],[1097,505]]);
+  const street=curve([[16,445],[45,454],[82,482],[125,501],[165,505],[430,505],[614,504],[802,506],[945,504],[1110,505]]);
   const stations=street.getSpacedPoints(220).map((point,index)=>{
     const tangent=street.getTangentAt(index/220);
     return offset=>[point.x-tangent.z*offset,point.z+tangent.x*offset];
@@ -582,23 +607,24 @@ export function buildCampus(scene) {
     box(left,495,13,.6,4.6,.5,dark);
     box(left,497,12.6,1.3,2.8,.75,white);
   }
-  // 升旗广场：在操场最东侧（用户指正；视频里红旗立在跑道东侧树带间）
-  box(1054,302,0.2,22,34,0.5,0xc9c3b6);
-  box(1054,302,0.7,22,34,0.12,0xe3ddd0);
+  // 升旗广场：操场最东侧（跑道东移后同步东移到 1072，避开跑道）
+  const flagX=1072;
+  box(flagX,302,0.2,22,34,0.5,0xc9c3b6);
+  box(flagX,302,0.7,22,34,0.12,0xe3ddd0);
   for(const sz of [-1,1]) for(const sx of [-1,1]) {
-    box(1054+sx*8.5,302+sz*12,0.82,4,5,.3,0xd9d2c0);
-    put(round,0x6aa85e,1054+sx*8.5,1.55,302+sz*12,1.1,1.5,1.1);
+    box(flagX+sx*8.5,302+sz*12,0.82,4,5,.3,0xd9d2c0);
+    put(round,0x6aa85e,flagX+sx*8.5,1.55,302+sz*12,1.1,1.5,1.1);
   }
-  box(1054,302,0.82,10,10,.7,0xf1efe8);
-  box(1054,302,1.52,6.5,6.5,.35,0xe6e2d8);
-  put(round,0xf4f4ef,1054,13.5,302,.5,25,.5);
-  box(1054+3.3,302,24.2,6.2,.25,3.6,0xea4438);
+  box(flagX,302,0.82,10,10,.7,0xf1efe8);
+  box(flagX,302,1.52,6.5,6.5,.35,0xe6e2d8);
+  put(round,0xf4f4ef,flagX,13.5,302,.5,25,.5);
+  box(flagX+3.3,302,24.2,6.2,.25,3.6,0xea4438);
   // 运动场与篮球场地坪加正式台基（原先是有高度的无厚度平面，低角度看像悬空贴纸）
-  box(955,305,0,174,306,1.2,lawn,.055);
+  box(968,305,0,174,306,1.2,lawn,.055);
   box(812,406,0,100,112,1.2,path);
   addSports(campus);
   // 看台（对照视频近景）：南北两段共 8 组白色膜棚（5+3，中间留通道），8 级看台
-  const stand={x:853,z:271,length:150,angle:.07};
+  const stand={x:859,z:271,length:150,angle:.055};
   const cosA=Math.cos(stand.angle), sinA=Math.sin(stand.angle);
   for(let row=0;row<8;row++) {
     const dx=8.75-row*2.5;
@@ -655,9 +681,16 @@ export function buildCampus(scene) {
   fenceRun(820,342,843,342);
   fenceRun(820,210,820,342);
   fenceRun(843,210,843,342);
+  // 东南角小足球场台基与围网（随跑道倾角旋转）
+  box(875,450,0,22,38,1.2,0x8f3a37,.055);
+  {
+    const cc=Math.cos(.055), ss=Math.sin(.055);
+    const corners=[[-11,-19],[11,-19],[11,19],[-11,19]].map(([x,z])=>[875+x*cc+z*ss,450-x*ss+z*cc]);
+    for(let i=0;i<4;i++) fenceRun(corners[i][0],corners[i][1],corners[(i+1)%4][0],corners[(i+1)%4][1]);
+  }
   function tree(left,depth,size=6,force=false) {
     if(!force&&onRiver(left,depth,size*.65)) return;
-    if(!force&&left>1040&&left<1068&&depth>283&&depth<321) return;
+    if(!force&&((left>1056&&left<1090&&depth>281&&depth<323)||(left>861&&left<890&&depth>429&&depth<474)||(left>797&&left<825&&depth>139&&depth<161))) return;
     const tall=random()<.22;
     const high=size*(tall?1.7+random()*.5:1.3+random()*.7);
     put(round,0x886847,left,high/2,depth,size*.16,high,size*.16);
@@ -688,13 +721,20 @@ export function buildCampus(scene) {
       line([67,462],end,2,0,4,cream);
       return;
     }
+    if(index===6) {
+      // 北墙在 x=811 处开小门：墙分两段画，门在下方单独建
+      line(point,[803,147.9],2,0,4,cream);
+      line([819,148.1],end,2,0,4,cream);
+      grove([point[0]*.98+11,point[1]*.95+14],[end[0]*.98+11,end[1]*.95+14],10,7.6);
+      return;
+    }
     line(point,end,2,0,4,cream);
     if(index!==13) grove([point[0]*.98+11,point[1]*.95+14],[end[0]*.98+11,end[1]*.95+14],10,7.6);
   });
   grove([526,484],[636,484],17,4.5);
   grove([189,518],[1082,518],23,4);
   for(const [start,end,space,size] of [
-    [[116,315],[385,315]],[[256,181],[255,330],15,4],[[279,182],[279,316],14,4],[[432,357],[432,415],11,4],[[622,317],[799,317],15,4],[[399,174],[800,174],11,7],[[302,166],[376,166]],[[581,357],[632,390],10,5],[[528,421],[659,436],10,7],[[654,364],[659,426],10,7],[[606,347],[654,358],11,5],[[645,475],[880,475],10,6],[[827,170],[831,202],12,5],[[651,247],[743,247],17,5],[[652,273],[744,273],17,5],[[447,245],[482,245],15,4],[[446,274],[482,274],15,4],[[200,166],[250,166]],[[520,209],[520,276]],[[596,212],[595,282]],[[137,183],[235,183]],[[368,119],[403,129]]
+    [[116,315],[385,315]],[[256,181],[255,330],15,4],[[279,182],[279,316],14,4],[[432,357],[432,415],11,4],[[622,317],[799,317],15,4],[[399,174],[800,174],11,7],[[302,166],[376,166]],[[581,357],[632,390],10,5],[[528,421],[659,436],10,7],[[654,364],[659,426],10,7],[[606,347],[654,358],11,5],[[645,475],[856,475],10,6],[[827,170],[831,202],12,5],[[651,247],[743,247],17,5],[[652,273],[744,273],17,5],[[447,245],[482,245],15,4],[[446,274],[482,274],15,4],[[200,166],[250,166]],[[520,209],[520,276]],[[596,212],[595,282]],[[137,183],[235,183]],[[368,119],[403,129]]
   ]) grove(start,end,space,size);
   for(const [geometry,items] of batches) {
     const mesh=new THREE.InstancedMesh(geometry,new THREE.MeshStandardMaterial({roughness:.94,flatShading:geometry===crown||geometry===cypress}),items.length);
