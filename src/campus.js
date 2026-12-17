@@ -81,6 +81,7 @@ export function buildCampus(scene) {
   const crown = new THREE.IcosahedronGeometry(1, 1);
   const cypress = new THREE.ConeGeometry(1, 1, 7);
   const round = new THREE.CylinderGeometry(1, 1, 1, 16);
+  const foliage=[0x55965c,0x79af54,0x4e986c,0x9fc85f,0x69ad65,0x478a59];
   const batches = new Map();
   const dummy = new THREE.Object3D();
   let seed = 3524;
@@ -183,7 +184,7 @@ export function buildCampus(scene) {
     box(823,depth,2.9,4.5,5,1.5,0x7c97a8);
   }
   const cream=0xfff3d9, white=0xfffcf2, accent=0xc06b50, glass=0x48647a;
-  function block(left,depth,width,length,floors,style='regular',vertical=false) {
+  function block(left,depth,width,length,floors,style='regular',vertical=false,flip=false) {
     const storey=7.45, height=floors*storey, angle=vertical?Math.PI/2:0;
     function part(offset,front,base,span,thick,tall,color) {
       box(left+(vertical?front:offset),depth+(vertical?-offset:front),base,span,thick,tall,color,angle);
@@ -200,7 +201,7 @@ export function buildCampus(scene) {
       part(side*width/2,0,height+2,1,length,1.75,white);
       for(let floor=0;floor<floors;floor++) {
         const base=1+storey*floor;
-        const open=side===1 && style==='court';
+        const open=side===(flip?-1:1) && style==='court';
         if(style==='hall'||open) {
           part(0,front,base+1.35,width-4,0.38,4.85,glass);
         } else {
@@ -220,9 +221,16 @@ export function buildCampus(scene) {
           if(style==='hall'||open) part(offset+unit*.1,front+side*0.3,base+1.5,0.4,.55,4.8,0xd8e1de);
           if(open) part(offset,front+side*1.77,base+1.4,unit,0.48,1.7,0xd1d7d5);
         }
+        if(open) part(0,front+side*1.95,base+0.95,width*.58,.3,1.15,0xc9493e);
         for(const end of [-1,1]) part(side*width/2,end*length*.27,base+1.6,0.45,2.3,4.5,glass);
       }
       part(side*(width/2-1.8),front,1,3.7,2.1,height+1,white);
+    }
+    if(style==='regular') {
+      // 高出屋面的楼梯间塔楼（视频里宿舍楼端部很显眼的白色塔）
+      part(-(width/2+1),0,0,9,length*.55,height+4,white);
+      part(-(width/2+1),0,height+4,10,length*.55+1,.5,0x7d8994);
+      part(-(width/2+1),length*.55/2+.2,2.2,4.2,.4,height-1.5,glass);
     }
     if(width>44) {
       for(const side of [-1,1]) {
@@ -242,14 +250,21 @@ export function buildCampus(scene) {
   block(328,267,90,92,3,'hall');
   block(384,387,57,72,3,'hall');
   function court(left, width, length) {
-    const depth=260;
+    const depth=260, innerW=width-49, innerL=length-50;
     box(left,depth,0,width,length,0.5,path);
-    box(left,depth,0.5,width-49,length-50,0.25,lawn);
-    box(left,depth,0.76,width-49,5,.15,path);
-    box(left,depth,0.76,6,length-50,.15,path);
+    box(left,depth,0.5,innerW,innerL,0.25,path);
+    // 内院（对照视频）：中央草坪 + 南端红砖铺地 + 四角树池
+    box(left,depth-5,0.76,innerW-26,innerL-22,.12,lawn);
+    box(left,depth+innerL/2-6.5,0.78,innerW-26,11,.14,0xa8503f);
+    for(const sx of [-1,1]) for(const sz of [-1,1]) {
+      const px=left+sx*(innerW/2-7), pz=depth+sz*(innerL/2-7);
+      box(px,pz,0.76,8,6,.3,0xd9d2c0);
+      tree(px,pz,3.2,true);
+    }
     for(const side of [-1,1]) {
-      block(left, depth+side*(length/2-10),width,20,5,'court');
-      block(left+side*(width/2-9),depth,length-40,18,5,'court',true);
+      // 内院一侧（side 方向指向院子）开成开放走廊，带栏杆与红色横幅
+      block(left, depth+side*(length/2-10),width,20,5,'court',false,side===1);
+      block(left+side*(width/2-9),depth,length-40,18,5,'court',true,side===1);
     }
   }
   court(460,112,102);
@@ -266,28 +281,34 @@ export function buildCampus(scene) {
   }
   for(const left of [522,532,542,593,603]) box(left,297,0,1.8,9,17,white);
   box(560,297,24,90,11,1.5,white);
-  // 体育馆（横阳体育中心）：视频为深蓝灰金属立面、竖向肋条、深色双坡屋面
+  // 体育馆（横阳体育中心）：深蓝灰金属立面，屋脊东西向（山墙朝荷花池与球场）
   box(727,394,0,79,97,1.3,path);
   box(727,394,1,74,92,21,0x4f5b66);
   for(const side of [-1,1]) {
-    const roof=new THREE.Mesh(new THREE.BoxGeometry(40,1.8,97),new THREE.MeshStandardMaterial({color:0x4b5560}));
-    roof.rotation.z=-side*.19;
-    roof.position.set(727+side*19,25,394);
+    // 屋面：屋脊沿东西向，南北两坡出挑
+    const roof=new THREE.Mesh(new THREE.BoxGeometry(82,1.8,50),new THREE.MeshStandardMaterial({color:0x4b5560}));
+    roof.rotation.x=side*.19;
+    roof.position.set(727,26,394+side*22);
     roof.castShadow=roof.receiveShadow=true;
     campus.add(roof);
-    if(side===1) {
-      // 南侧山墙（视频里的主立面）：竖向百叶板 + 十字玻璃窗
-      box(727,441,8,58,.8,13,0xdfe6e7);
-      box(727,442,9.6,4.2,.5,10.6,glass);
-      box(727,442,15.2,34,.5,2.4,glass);
-      box(727,442.5,9.6,.8,.45,10.6,white);
-      box(727,442.5,15.55,34,.45,.8,white);
-      for(let left=699;left<756;left+=4.7) box(left,441.6,8,1.0,.5,13,0xcbd5d9);
-    } else box(727,394+side*46.5,13,53,1,7,glass);
-    for(let depth=352;depth<440;depth+=9) box(727+side*37.5,depth,2,1.1,1.8,20,0x8b97a1);
+    // 南北檐墙：玻璃腰带 + 竖向肋条
+    box(727,394+side*46.5,13,53,1,7,glass);
+    for(let left=690;left<765;left+=8) box(left,394+side*46.5,2,1.1,1.8,20,0x8b97a1);
   }
-  box(727,394,22,37,92,3,0x5a6672);
-  box(727,394,25,16,92,2.2,0x5a6672);
+  for(const side of [-1,1]) {
+    // 东西山墙填充（阶梯近似三角）
+    box(727+side*36,394,21,1.2,92,3.4,0x4f5b66);
+    box(727+side*36,394,24.4,1.2,70,3.2,0x4f5b66);
+    box(727+side*36,394,27.6,1.2,44,2.6,0x4f5b66);
+  }
+  // 西侧山墙（朝荷花池）：竖向百叶板 + 十字玻璃窗（视频里的主立面）
+  box(689.6,394,8,.9,56,13,0xdfe6e7);
+  for(let depth=368;depth<422;depth+=4.6) box(689.0,depth,8,.5,1.0,13,0xcbd5d9);
+  box(688.7,394,9.6,.45,4.2,10.6,glass);
+  box(688.7,394,15.2,.45,34,2.4,glass);
+  box(688.4,394,9.6,.4,.8,10.6,white);
+  box(688.4,394,15.55,.4,34,.8,white);
+  box(727,394,30.4,82,6,1.2,0x3f4953);
   const gymSign=document.createElement('canvas');
   gymSign.width=512;
   gymSign.height=96;
@@ -299,9 +320,9 @@ export function buildCampus(scene) {
   gymBrush.fillText('横阳体育中心',256,52);
   const gymMap=new THREE.CanvasTexture(gymSign);
   gymMap.colorSpace=THREE.SRGBColorSpace;
-  const gymPlaque=new THREE.Mesh(new THREE.PlaneGeometry(26,4.9),new THREE.MeshBasicMaterial({map:gymMap,transparent:true}));
+  const gymPlaque=new THREE.Mesh(new THREE.PlaneGeometry(24,3.4),new THREE.MeshBasicMaterial({map:gymMap,transparent:true}));
   gymPlaque.rotation.y=-Math.PI/2;
-  gymPlaque.position.set(689.4,17,394);
+  gymPlaque.position.set(690.0,23.4,394);
   campus.add(gymPlaque);
   // 校门：按航拍视频为白色扁平门廊，两侧门卫房 + 红色 LED 条屏
   for(const left of [436,512]) {
@@ -376,14 +397,29 @@ export function buildCampus(scene) {
     [448,196],[373,213],[311,216],[257,208],[197,193],[147,183]
   ],true).getSpacedPoints(480).slice(0,-1).map(point=>[point.x,point.z]);
   shape(bank,.02,.5,0x2d8291);
-  // 亲水台阶：池西侧的弧形看台（对照卫星图），三级台阶贴着岸线展开
-  for(let step=0;step<3;step++) {
-    const r=58+step*6, span=(3.89-2.46)/12;
+  // 亲水台阶：池西侧贴着岸线的半圆形看台（对照视频），半径控制在广场东缘之外
+  const arcSpan=(3.89-2.46)/12;
+  for(let step=0;step<4;step++) {
+    const r=44+step*4.5;
     for(let seg=0;seg<12;seg++) {
-      const a=2.46+(seg+.5)*span;
-      box(578+Math.cos(a)*r,382+Math.sin(a)*r,.18+step*.28,r*span+.5,3.4,.32,step%2?0xe6dcc8:0xefe7d8,-a-Math.PI/2);
+      const a=2.46+(seg+.5)*arcSpan;
+      box(578+Math.cos(a)*r,382+Math.sin(a)*r,.22+step*.26,r*arcSpan+.5,3.4,.32,step%2?0xe6dcc8:0xefe7d8,-a-Math.PI/2);
     }
   }
+  // 看台外缘白色栏杆
+  for(let seg=0;seg<=12;seg++) {
+    const a=2.46+seg*arcSpan;
+    put(round,0xe9e6dd,578+Math.cos(a)*59.5,1.9,382+Math.sin(a)*59.5,.2,2.2,.2);
+    if(seg<12) {
+      const a1=a+arcSpan;
+      line([578+Math.cos(a)*59.5,382+Math.sin(a)*59.5],[578+Math.cos(a1)*59.5,382+Math.sin(a1)*59.5],.16,2.95,.16,0xe9e6dd);
+    }
+  }
+  // 池北岸观景平台与方亭（视频里水边的红砖平台 + 小亭）
+  box(568,355,.55,14,12,.35,0xa95243);
+  for(const [dx,dz] of [[-2.6,-2.6],[2.6,-2.6],[-2.6,2.6],[2.6,2.6]]) put(round,0x8a5a44,568+dx,2.0,355+dz,.22,2.5,.22);
+  box(568,355,3.3,6.6,6.6,.5,0x5d4040);
+  box(568,355,3.8,3.6,3.6,.5,0x6b4a48);
   // 湖心岛：卫星图与视频中都有的小岛
   const islandPoints=[];
   for(let i=0;i<20;i++) { const a=i/20*Math.PI*2; islandPoints.push([630+Math.cos(a)*27,378+Math.sin(a)*11]); }
@@ -516,10 +552,14 @@ export function buildCampus(scene) {
     box(stand.x+dx*cosA,stand.z-dx*sinA,0,2.7,stand.length,1.2+row*1.0,row%2?0xd9e9f1:0xc4dce8,stand.angle);
   }
   box(stand.x-10.5*cosA,stand.z+10.5*sinA,0,1.3,stand.length+6,9.6,0xe9ecec,stand.angle);
-  // 膜顶棚只覆盖后排，前排看台露出来，俯视才读得出是看台而不是白板
-  box(stand.x-3.2*cosA,stand.z+3.2*sinA,10.2,15,stand.length-36,.4,0xf4f7f8,stand.angle);
-  for(let step=-3;step<=3;step++) {
-    const along=step*26;
+  // 膜顶棚：4 组白色单元（对照视频里的多组鞍形膜棚），只盖后排，前排看台露出来
+  const moduleLength=(stand.length-20)/4;
+  for(let m=0;m<4;m++) {
+    const along=(m-1.5)*moduleLength;
+    box(stand.x-3.2*cosA+along*sinA,stand.z+3.2*sinA+along*cosA,10.2,15,moduleLength-2.5,.4,0xf4f7f8,stand.angle);
+  }
+  for(let step=-2;step<=2;step++) {
+    const along=step*moduleLength;
     for(const dx of [-9.5,3.8]) {
       const lx=stand.x+dx*cosA+along*sinA, lz=stand.z-dx*sinA+along*cosA;
       put(round,dx<0?0xbfc6ca:0xe8ebed,lx,5.1,lz,.3,10.2,.3);
@@ -541,7 +581,6 @@ export function buildCampus(scene) {
   fenceRun(765,463,861,463);
   fenceRun(765,349,765,463);
   fenceRun(861,349,861,463);
-  const foliage=[0x55965c,0x79af54,0x4e986c,0x9fc85f,0x69ad65,0x478a59];
   function tree(left,depth,size=6,force=false) {
     if(!force&&onRiver(left,depth,size*.65)) return;
     const tall=random()<.22;
