@@ -57,6 +57,19 @@ function addSports(campus) {
       brush.restore();
     }
   });
+  // 看台西侧的 3 片小球场（网球/羽毛球）：红底绿场白线
+  surface(831.5,276,21,130,0,brush=>{
+    brush.fillStyle='#8f3a37';brush.fillRect(0,0,21,130);
+    for(let i=0;i<3;i++) {
+      const y=3+i*42.5;
+      brush.fillStyle='#2f8a63';brush.fillRect(1.6,y,17.8,37);
+      brush.strokeStyle='#f4f6f2';brush.lineWidth=.5;
+      brush.strokeRect(1.6,y,17.8,37);
+      brush.beginPath();brush.moveTo(1.6,y+18.5);brush.lineTo(19.4,y+18.5);brush.stroke();
+      brush.beginPath();brush.moveTo(10.5,y+9);brush.lineTo(10.5,y+28);brush.stroke();
+      brush.beginPath();brush.moveTo(1.6,y+9);brush.lineTo(19.4,y+9);brush.moveTo(1.6,y+28);brush.lineTo(19.4,y+28);brush.stroke();
+    }
+  });
 }
 
 export function buildCampus(scene) {
@@ -584,26 +597,41 @@ export function buildCampus(scene) {
   box(955,305,0,174,306,1.2,lawn,.055);
   box(812,406,0,100,112,1.2,path);
   addSports(campus);
-  // 看台：沿跑道西侧，8 级看台 + 白色膜结构顶棚（对照航拍视频）
-  const stand={x:852,z:274,length:140,angle:.07};
+  // 看台（对照视频近景）：南北两段共 8 组白色膜棚（5+3，中间留通道），8 级看台
+  const stand={x:853,z:271,length:150,angle:.07};
   const cosA=Math.cos(stand.angle), sinA=Math.sin(stand.angle);
   for(let row=0;row<8;row++) {
     const dx=8.75-row*2.5;
     box(stand.x+dx*cosA,stand.z-dx*sinA,0,2.7,stand.length,1.2+row*1.0,row%2?0xd9e9f1:0xc4dce8,stand.angle);
   }
   box(stand.x-10.5*cosA,stand.z+10.5*sinA,0,1.3,stand.length+6,9.6,0xe9ecec,stand.angle);
-  // 膜顶棚：4 组白色单元（对照视频里的多组鞍形膜棚），只盖后排，前排看台露出来
-  const moduleLength=(stand.length-20)/4;
-  for(let m=0;m<4;m++) {
-    const along=(m-1.5)*moduleLength;
-    box(stand.x-3.2*cosA+along*sinA,stand.z+3.2*sinA+along*cosA,10.2,15,moduleLength-2.5,.4,0xf4f7f8,stand.angle);
+  const moduleLen=17.5, gap=8;
+  const blocks=[{start:-stand.length/2,end:-stand.length/2+5*moduleLen,count:5},{start:-stand.length/2+5*moduleLen+gap,end:stand.length/2,count:3}];
+  for(const block of blocks) {
+    for(let m=0;m<block.count;m++) {
+      const along=block.start+(m+.5)*moduleLen;
+      const cx=stand.x-3.2*cosA+along*sinA, cz=stand.z+3.2*sinA+along*cosA;
+      box(cx,cz,10.2,15,moduleLen-2.2,.4,0xf4f7f8,stand.angle);
+      box(cx,cz,10.62,15,2.2,.5,0xfafbfb,stand.angle);
+    }
+    // 顶棚外沿红色横幅（朝跑道一侧）
+    const mid=(block.start+block.end)/2, len=block.end-block.start-4;
+    box(stand.x+7.2*cosA+mid*sinA,stand.z-7.2*sinA+mid*cosA,9.5,.35,len,1.1,0xc9403a,stand.angle);
   }
-  for(let step=-2;step<=2;step++) {
-    const along=step*moduleLength;
+  for(const along of [-70,-38.75,-7.5,34,64]) {
     for(const dx of [-9.5,3.8]) {
       const lx=stand.x+dx*cosA+along*sinA, lz=stand.z-dx*sinA+along*cosA;
       put(round,dx<0?0xbfc6ca:0xe8ebed,lx,5.1,lz,.3,10.2,.3);
     }
+  }
+  // 看台前的铺装步道
+  box(stand.x+9.5*cosA,stand.z-9.5*sinA,0.25,9,stand.length,0.4,0xd6d1c5,stand.angle);
+  // 篮球场篮架：每片球场两端各一个（立柱 + 白色篮板 + 橙色篮筐）
+  for(const cx of [780,812,844]) for(const cz of [379,433]) for(const end of [-1,1]) {
+    const hz=cz+end*22;
+    put(round,0x2f7d52,cx,2.35,hz,.16,2.3,.16);
+    box(cx,hz-end*.35,3.0,2.2,.16,1.3,0xf7f7f2);
+    box(cx,hz-end*1.0,2.78,1.1,.9,.1,0xe86a3c);
   }
   // 篮球场围网：四周立柱 + 上中下横杆（视频里球场被高围网包住）
   const courtH=4.6;
@@ -621,6 +649,12 @@ export function buildCampus(scene) {
   fenceRun(765,463,861,463);
   fenceRun(765,349,765,463);
   fenceRun(861,349,861,463);
+  // 小球场独立围网（看台西侧）
+  box(831.5,276,0,21,130,1.2,0x8f3a37);
+  fenceRun(820,210,843,210);
+  fenceRun(820,342,843,342);
+  fenceRun(820,210,820,342);
+  fenceRun(843,210,843,342);
   function tree(left,depth,size=6,force=false) {
     if(!force&&onRiver(left,depth,size*.65)) return;
     if(!force&&left>1040&&left<1068&&depth>283&&depth<321) return;
@@ -660,7 +694,7 @@ export function buildCampus(scene) {
   grove([526,484],[636,484],17,4.5);
   grove([189,518],[1082,518],23,4);
   for(const [start,end,space,size] of [
-    [[116,315],[385,315]],[[256,181],[255,330],15,4],[[279,182],[279,316],14,4],[[432,357],[432,415],11,4],[[622,317],[799,317],15,4],[[399,174],[800,174],11,7],[[302,166],[376,166]],[[581,357],[632,390],10,5],[[528,421],[659,436],10,7],[[654,364],[659,426],10,7],[[606,347],[654,358],11,5],[[645,475],[880,475],10,6],[[827,170],[845,323],12,5],[[651,247],[743,247],17,5],[[652,273],[744,273],17,5],[[447,245],[482,245],15,4],[[446,274],[482,274],15,4],[[200,166],[250,166]],[[520,209],[520,276]],[[596,212],[595,282]],[[137,183],[235,183]],[[368,119],[403,129]]
+    [[116,315],[385,315]],[[256,181],[255,330],15,4],[[279,182],[279,316],14,4],[[432,357],[432,415],11,4],[[622,317],[799,317],15,4],[[399,174],[800,174],11,7],[[302,166],[376,166]],[[581,357],[632,390],10,5],[[528,421],[659,436],10,7],[[654,364],[659,426],10,7],[[606,347],[654,358],11,5],[[645,475],[880,475],10,6],[[827,170],[831,202],12,5],[[651,247],[743,247],17,5],[[652,273],[744,273],17,5],[[447,245],[482,245],15,4],[[446,274],[482,274],15,4],[[200,166],[250,166]],[[520,209],[520,276]],[[596,212],[595,282]],[[137,183],[235,183]],[[368,119],[403,129]]
   ]) grove(start,end,space,size);
   for(const [geometry,items] of batches) {
     const mesh=new THREE.InstancedMesh(geometry,new THREE.MeshStandardMaterial({roughness:.94,flatShading:geometry===crown||geometry===cypress}),items.length);
