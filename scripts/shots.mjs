@@ -1,0 +1,134 @@
+// 视觉回归：无头 Edge 打开构建产物，逐个机位截图到 .qa/angles/。
+//   npm run shots            全部机位
+//   npm run shots -- gate    只截某一号机位（按名称或序号）
+// 依赖：本机 Edge；可用 EDGE_PATH 环境变量覆盖。
+import { spawn } from 'node:child_process';
+import { writeFile, mkdir, rm } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const EDGE_CANDIDATES = [
+  process.env.EDGE_PATH,
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+].filter(Boolean);
+const BROWSER = EDGE_CANDIDATES.find(existsSync);
+if (!BROWSER) throw new Error('找不到 Edge/Chrome，请设置 EDGE_PATH');
+
+const ROOT = resolve(import.meta.dirname, '..');
+const PAGE_URL = 'file:///' + resolve(ROOT, 'index.html').replaceAll('\\', '/');
+const OUT_DIR = resolve(ROOT, '.qa/angles');
+const PORT = 9333;
+const PROFILE = resolve(ROOT, '.qa/tmp/profile');
+
+// 每张图都显式指定视口，避免窗口尺寸随环境变化导致截图不可比。
+const DESKTOP = { width: 1600, height: 1000, deviceScaleFactor: 1, mobile: false };
+
+const SHOTS = [
+  { name: '01-overview', preset: 0 },
+  { name: '02-teaching', preset: 1 },
+  { name: '03-west', preset: 2 },
+  { name: '04-river', preset: 3 },
+  { name: '05-sports', preset: 4 },
+  { name: '06-gate', preset: 5 },
+  { name: '07-plan', plan: true },
+  { name: '08-mobile', preset: 0, viewport: { width: 390, height: 844, deviceScaleFactor: 2, mobile: true } },
+];
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// 机位动画约 790ms，且场景只在变化时重绘。连续两帧截图字节一致才算稳定，
+// 避免抓到动画中途造成回归对比的假差异。
+async function settledScreenshot(client) {
+  let previous = null;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const { data } = await client.send('Page.captureScreenshot', { format: 'png' });
+    if (data === previous) return data;
+    previous = data;
+    await sleep(350);
+  }
+  throw new Error('画面在 3 秒内没有稳定下来');
+}
+
+class Cdp {
+  #ws; #id = 0; #pending = new Map(); logs = [];
+  constructor(ws) {
+    this.#ws = ws;
+    ws.onmessage = event => {
+      const message = JSON.parse(event.data);
+      if (message.id && this.#pending.has(message.id)) { this.#pending.get(message.id)(message); this.#pending.delete(message.id); }
+      else if (message.method === 'Runtime.exceptionThrown') this.logs.push('EXCEPTION ' + (message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text));
+      else if (message.method === 'Log.entryAdded' && message.params.entry.level === 'error') this.logs.push('ERROR ' + message.params.entry.text);
+    };
+  }
+  static async open(url) {
+    for (let attempt = 0; attempt < 80; attempt++) {
+      try {
+        const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+        const target = list.find(t => t.type === 'page' && t.url.includes('index.html'));
+        if (target) {
+          const ws = new WebSocket(target.webSocketDebuggerUrl);
+          await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+          return new Cdp(ws);
+        }
+      } catch {}
+      await sleep(250);
+    }
+    throw new Error('无法连接浏览器调试端口');
+  }
+  send(method, params = {}) {
+    const id = ++this.#id;
+    return new Promise((res, rej) => {
+      this.#pending.set(id, m => m.error ? rej(new Error(`${method}: ${JSON.stringify(m.error)}`)) : res(m.result));
+      this.#ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+  async eval(expression) {
+    const r = await this.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? '页面脚本异常');
+    return r.result.value;
+  }
+  close() { this.#ws.close(); }
+}
+
+const only = process.argv[2];
+const selected = SHOTS.filter(s => !only || s.name.includes(only) || String(SHOTS.indexOf(s) + 1) === only);
+if (!selected.length) throw new Error(`没有匹配的机位：${only}`);
+
+await mkdir(OUT_DIR, { recursive: true });
+await rm(PROFILE, { recursive: true, force: true });
+
+const browser = spawn(BROWSER, [
+  '--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${PROFILE}`,
+  '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--hide-scrollbars',
+  '--window-size=1600,1000', '--no-first-run', '--no-default-browser-check', PAGE_URL,
+], { stdio: 'ignore' });
+
+let client;
+try {
+  client = await Cdp.open(PAGE_URL);
+  await client.send('Page.enable');
+  await client.send('Runtime.enable');
+  await client.send('Log.enable');
+  await sleep(3000); // 首帧构建 + 阴影烘焙
+  const blank = await client.eval('document.getElementById("message").textContent');
+  if (blank) throw new Error('场景未就绪：' + blank);
+
+  for (const shot of selected) {
+    await client.send('Emulation.setDeviceMetricsOverride', shot.viewport ?? DESKTOP);
+    await sleep(400);
+    const action = shot.plan ? 'document.getElementById("plan").click()' : `document.querySelectorAll('nav button')[${shot.preset}].click()`;
+    await client.eval(action + '; true');
+    await sleep(900);
+    const data = await settledScreenshot(client);
+    await writeFile(resolve(OUT_DIR, shot.name + '.png'), Buffer.from(data, 'base64'));
+    console.log('  ✓ ' + shot.name + '.png');
+  }
+  if (client.logs.length) console.log('页面报错：\n' + client.logs.join('\n'));
+  else console.log('页面无 JS 报错');
+} finally {
+  client?.close();
+  browser.kill();
+  await sleep(300);
+}

@@ -38,7 +38,17 @@ function start() {
   sun.shadow.normalBias=.38;
   sun.shadow.bias=-.00012;
   scene.add(sun,new THREE.HemisphereLight(0xf7fbff,0xd7dedc,1.85));
-  buildCampus(scene);
+  const bounds=buildCampus(scene);
+  // 正交相机横向恒为 1200 单位（left/right=∓600），纵向随窗口比例变化。
+  // 按包围盒在相机右/上方向上的投影，算出能完整容纳校园的最大缩放，替代原先按机位手写的视野常数。
+  function fitZoom(yaw,pitch,aspect,padding) {
+    const half=bounds.getSize(new THREE.Vector3()).multiplyScalar(.5);
+    const rightX=Math.cos(yaw), rightZ=-Math.sin(yaw);
+    const upX=-Math.sin(yaw)*Math.cos(pitch), upY=Math.sin(pitch), upZ=-Math.cos(yaw)*Math.cos(pitch);
+    const projectedWidth=Math.abs(rightX)*half.x+Math.abs(rightZ)*half.z;
+    const projectedHeight=Math.abs(upX)*half.x+Math.abs(upY)*half.y+Math.abs(upZ)*half.z;
+    return Math.min(600/(projectedWidth*padding),600/(aspect*projectedHeight*padding));
+  }
   const shadow=new THREE.Mesh(new THREE.PlaneGeometry(1800,1400),new THREE.ShadowMaterial({opacity:.14}));
   shadow.rotation.x=-Math.PI/2;
   shadow.position.y=-23;
@@ -98,10 +108,10 @@ function start() {
     const target=new THREE.Vector3(left-564,index?14:10,depth-290);
     const aspect=innerWidth/innerHeight;
     const portrait=aspect<.93;
-    const yaw=flat?0:portrait&&!index?-1.22:azimuth;
+    // 竖屏时让校园长轴竖直排布，避免斜放后上下留出大片空白
+    const yaw=flat?0:portrait&&!index?-Math.PI/2:azimuth;
     const pitch=flat?.0001:Math.PI/2-elevation;
-    const fullWidth=flat?Math.max(1190,aspect*630):portrait?Math.max(862,aspect*1180):Math.max(1230,aspect*760);
-    const zoom=index?Math.min(14,1200/Math.max(width,aspect*width*.78)):1200/fullWidth;
+    const zoom=index?Math.min(14,1200/Math.max(width,aspect*width*.78)):fitZoom(yaw,pitch,aspect,flat?1.12:1.06);
     const begin=performance.now();
     const initial=controls.target.clone(),angle=controls.getAzimuthalAngle(),polar=controls.getPolarAngle(),initialZoom=camera.zoom;
     const delta=Math.atan2(Math.sin(yaw-angle),Math.cos(yaw-angle));

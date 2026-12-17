@@ -63,6 +63,20 @@ export function buildCampus(scene) {
   const campus = new THREE.Group();
   campus.position.set(-564, 0, -290);
   scene.add(campus);
+  // 累积所有实例的包围盒，相机取景据此自动适配，模型改动后不必手调视野常数。
+  const bounds = new THREE.Box3();
+  const scratch = new THREE.Box3();
+  const unitBoxes = new Map();
+  // 每种几何体的局部包围盒（盒子是 1×1×1，树冠是半径 1 的球，圆柱半径 1 高 1，各不相同）。
+  function unitBox(geometry) {
+    let box = unitBoxes.get(geometry);
+    if (!box) {
+      if (!geometry.boundingBox) geometry.computeBoundingBox();
+      box = geometry.boundingBox;
+      unitBoxes.set(geometry, box);
+    }
+    return box;
+  }
   const cubes = new THREE.BoxGeometry();
   const crown = new THREE.IcosahedronGeometry(1, 1);
   const round = new THREE.CylinderGeometry(1, 1, 1, 16);
@@ -80,6 +94,7 @@ export function buildCampus(scene) {
     dummy.rotation.set(0, angle, 0);
     dummy.updateMatrix();
     batches.get(geometry).push([dummy.matrix.clone(), new THREE.Color(color)]);
+    bounds.union(scratch.copy(unitBox(geometry)).applyMatrix4(dummy.matrix));
   }
   function box(left, depth, base, width, length, height, color, angle = 0) {
     put(cubes, color, left, base + height / 2, depth, width, height, length, angle);
@@ -231,7 +246,7 @@ export function buildCampus(scene) {
     box(left,476,1,5,6,16,white);
   }
   box(474,476,16,85,8,2.2,dark);
-  box(474,478,13,56,3.2,4.5,cream);
+  box(474,478,13,56,4,4.5,cream);
   const sign=document.createElement('canvas');
   sign.width=1024;
   sign.height=96;
@@ -245,7 +260,8 @@ export function buildCampus(scene) {
   const signMap=new THREE.CanvasTexture(sign);
   signMap.colorSpace=THREE.SRGBColorSpace;
   const plaque=new THREE.Mesh(new THREE.PlaneGeometry(46,4.35),new THREE.MeshBasicMaterial({map:signMap}));
-  plaque.position.set(474,15.25,479.65);
+  // 匾额必须落在门头板前表面（z=480）之外，否则上半截会被门头板吞掉。
+  plaque.position.set(474,15.25,480.05);
   campus.add(plaque);
   for(const left of [468,474,480]) put(round,0xf2f2e9,left,14,371,.52,27,.52);
   box(474,371,0,22,8,2,0xb7b8b5);
@@ -365,7 +381,7 @@ export function buildCampus(scene) {
   for(let row=0;row<5;row++) box(850+row*3,278,0,3.5,120,9-row*1.5,row%2?0xe7c7a1:white,.17);
   for(const left of [786,818,850]) for(const depth of [354,404,408,458]) {
     const sign=depth===354||depth===408?1:-1;
-    box(left,depth,1,0.6,0.6,6,dark);
+    box(left,depth,0,0.6,0.6,6,dark);
     box(left,depth+sign*1,6,3.5,.4,2.2,white);
   }
   const foliage=[0x55965c,0x79af54,0x4e986c,0x9fc85f,0x69ad65,0x478a59];
@@ -406,4 +422,12 @@ export function buildCampus(scene) {
     mesh.castShadow=mesh.receiveShadow=true;
     campus.add(mesh);
   }
+  // 平台由 ExtrudeGeometry 直接加入，不走 put()，按轮廓补进包围盒。
+  for(const [left,depth] of baseOutline) {
+    bounds.expandByPoint(scratch.min.set(left,-19,depth));
+    bounds.expandByPoint(scratch.max.set(left,0,depth));
+  }
+  bounds.translate(campus.position);
+  campus.userData.bounds=bounds;
+  return bounds;
 }

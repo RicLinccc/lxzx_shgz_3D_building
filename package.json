@@ -1,9 +1,15 @@
 {
   "name": "lingxi-campus",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
-  "scripts": { "build": "node build.mjs", "start": "node build.mjs --serve" },
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs --watch --serve",
+    "start": "node build.mjs --serve",
+    "shots": "node scripts/shots.mjs",
+    "perf": "node scripts/perf.mjs"
+  },
   "dependencies": { "three": "0.175.0" },
   "devDependencies": { "esbuild": "0.25.11" }
 }
