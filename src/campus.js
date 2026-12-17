@@ -22,7 +22,7 @@ function addSports(campus) {
   function circle(brush,left,depth,radius) {
     brush.beginPath();brush.arc(left,depth,radius,0,Math.PI*2);brush.stroke();
   }
-  surface(951,308,170,302,.17,brush=>{
+  surface(955,305,170,302,.055,brush=>{
     function oval(inset,color) {
       brush.beginPath();
       brush.roundRect(inset,inset,170-inset*2,302-inset*2,85-inset);
@@ -31,7 +31,7 @@ function addSports(campus) {
     oval(0,'#cf5b43');oval(20,'#70ae57');
     for(let lane=0;lane<9;lane++) oval(2+lane*2.25);
     for(let band=0;band<12;band++) {
-      brush.fillStyle=band%2?'#7fbb5d':'#70b45d';
+      brush.fillStyle=band%2?'#95b96b':'#8bb066';
       brush.fillRect(28,59+band*15.33,114,15.4);
     }
     brush.lineWidth=.95;
@@ -127,9 +127,9 @@ export function buildCampus(scene) {
   }
   road([98,332],[847,332],16);
   road([270,94],[270,173]);
-  road([270,219],[270,450]);
+  road([270,219],[270,330]);
   road([106,447],[425,447]);
-  road([92,320],[75,447],10);
+  road([86,320],[72,447],10);
   road([204,330],[204,448],10);
   road([339,331],[339,447],9);
   road([390,221],[390,331],11);
@@ -139,8 +139,8 @@ export function buildCampus(scene) {
   road([757,332],[757,460],9);
   road([511,448],[631,448],11);
   road([692,448],[757,448],11);
-  road([111,201],[254,201],8);
-  road([111,260],[270,260],7);
+  road([111,209],[270,209],8);
+  road([111,265],[270,265],7);
   road([76,385],[338,385],8);
   road([390,218],[390,222],11);
   road([405,199],[539,199],6);
@@ -199,11 +199,14 @@ export function buildCampus(scene) {
       }
     }
   }
-  for(const [left,depth] of [[137,353],[137,415],[269,353],[269,415],[184,226],[184,286],[214,131]]) {
-    block(left,depth,left===214?82:107,18,6);
-  }
+  // 西侧 7 栋：位置与进深按卫星图逐栋校准（原先统一 107×18 的薄板，实际进深 30~36）
+  for(const [left,depth,width,length] of [
+    [139,357,114,36],[139,414,114,36],[270,357,114,36],[270,414,114,36],
+    [183,237,112,36],[183,288,112,30],
+    [217,141,94,36]
+  ]) block(left,depth,width,length,6);
   block(339,135,80,35,3,'hall');
-  block(328,266,84,84,3,'hall');
+  block(328,267,90,92,3,'hall');
   block(384,387,57,72,3,'hall');
   function court(left, width, length) {
     const depth=260;
@@ -230,27 +233,46 @@ export function buildCampus(scene) {
   }
   for(const left of [522,532,542,593,603]) box(left,297,0,1.8,9,17,white);
   box(560,297,24,90,11,1.5,white);
-  box(727,390,0,79,81,1.3,path);
-  box(727,390,1,74,76,21,0xbac6cd);
+  // 体育馆（横阳体育中心）：视频为深蓝灰金属立面、竖向肋条、深色双坡屋面
+  box(727,394,0,79,97,1.3,path);
+  box(727,394,1,74,92,21,0x4f5b66);
   for(const side of [-1,1]) {
-    const roof=new THREE.Mesh(new THREE.BoxGeometry(40,1.8,81),new THREE.MeshStandardMaterial({color:0x758ca4}));
+    const roof=new THREE.Mesh(new THREE.BoxGeometry(40,1.8,97),new THREE.MeshStandardMaterial({color:0x4b5560}));
     roof.rotation.z=-side*.19;
-    roof.position.set(727+side*19,25,390);
+    roof.position.set(727+side*19,25,394);
     roof.castShadow=roof.receiveShadow=true;
     campus.add(roof);
-    box(727,390+side*38,13,53,1,7,glass);
-    for(let depth=355;depth<429;depth+=9) box(727+side*37,depth,2,1.1,1.8,20,white);
+    box(727,394+side*46.5,13,53,1,7,glass);
+    for(let depth=352;depth<440;depth+=9) box(727+side*37.5,depth,2,1.1,1.8,20,0x8b97a1);
   }
-  box(727,390,22,37,76,3,0xa6b7c9);
-  box(727,390,25,16,76,2.2,0xa6b7c9);
+  box(727,394,22,37,92,3,0x5a6672);
+  box(727,394,25,16,92,2.2,0x5a6672);
+  const gymSign=document.createElement('canvas');
+  gymSign.width=512;
+  gymSign.height=96;
+  const gymBrush=gymSign.getContext('2d');
+  gymBrush.fillStyle='#eef2f4';
+  gymBrush.font='bold 54px "Microsoft YaHei", sans-serif';
+  gymBrush.textAlign='center';
+  gymBrush.textBaseline='middle';
+  gymBrush.fillText('横阳体育中心',256,52);
+  const gymMap=new THREE.CanvasTexture(gymSign);
+  gymMap.colorSpace=THREE.SRGBColorSpace;
+  const gymPlaque=new THREE.Mesh(new THREE.PlaneGeometry(26,4.9),new THREE.MeshBasicMaterial({map:gymMap,transparent:true}));
+  gymPlaque.rotation.y=-Math.PI/2;
+  gymPlaque.position.set(689.4,17,394);
+  campus.add(gymPlaque);
+  // 校门：按航拍视频为白色扁平门廊，两侧门卫房 + 红色 LED 条屏
   for(const left of [436,512]) {
-    box(left,463,1,18,21,8,cream);
-    box(left,463,9,20,23,1.8,dark);
+    box(left,463,1,18,21,8,0xf3f1ea);
+    box(left,463,9,20,23,1.1,0x6f7a84);
     box(left,474,3,14,.6,4,glass);
-    box(left,476,1,5,6,16,white);
   }
-  box(474,476,16,85,8,2.2,dark);
-  box(474,478,13,56,4,4.5,cream);
+  box(474,476,9.5,85,8,4,0xf5f3ee);
+  box(474,476,13.5,86,9,.5,0x7d8994);
+  box(474,478,14,40,.5,1.3,0xe0493f);
+  put(round,0xf2f0ea,447,4.75,477,.8,9.5,.8);
+  put(round,0xf2f0ea,501,4.75,477,.8,9.5,.8);
   const sign=document.createElement('canvas');
   sign.width=1024;
   sign.height=96;
@@ -263,9 +285,9 @@ export function buildCampus(scene) {
   lettering.fillText('灵 溪 中 学  ·  三 禾 高 中',512,75);
   const signMap=new THREE.CanvasTexture(sign);
   signMap.colorSpace=THREE.SRGBColorSpace;
-  const plaque=new THREE.Mesh(new THREE.PlaneGeometry(46,4.35),new THREE.MeshBasicMaterial({map:signMap}));
-  // 匾额必须落在门头板前表面（z=480）之外，否则上半截会被门头板吞掉。
-  plaque.position.set(474,15.25,480.05);
+  const plaque=new THREE.Mesh(new THREE.PlaneGeometry(46,4),new THREE.MeshBasicMaterial({map:signMap}));
+  // 匾额落在门头板前表面（z=480）之外
+  plaque.position.set(474,11.5,480.15);
   campus.add(plaque);
   for(const left of [468,474,480]) put(round,0xf2f2e9,left,14,371,.52,27,.52);
   box(474,371,0,22,8,2,0xb7b8b5);
@@ -283,6 +305,27 @@ export function buildCampus(scene) {
     [448,196],[373,213],[311,216],[257,208],[197,193],[147,183]
   ],true).getSpacedPoints(480).slice(0,-1).map(point=>[point.x,point.z]);
   shape(bank,.02,.5,0x2d8291);
+  // 亲水台阶：池西侧的弧形看台（对照卫星图），三级台阶贴着岸线展开
+  for(let step=0;step<3;step++) {
+    const r=58+step*6, span=(3.89-2.46)/12;
+    for(let seg=0;seg<12;seg++) {
+      const a=2.46+(seg+.5)*span;
+      box(578+Math.cos(a)*r,382+Math.sin(a)*r,.18+step*.28,r*span+.5,3.4,.32,step%2?0xe6dcc8:0xefe7d8,-a-Math.PI/2);
+    }
+  }
+  // 湖心岛：卫星图与视频中都有的小岛
+  const islandPoints=[];
+  for(let i=0;i<20;i++) { const a=i/20*Math.PI*2; islandPoints.push([630+Math.cos(a)*27,378+Math.sin(a)*11]); }
+  shape(islandPoints,.5,.25,0x8bbd6e,.02);
+  // 临水护栏：池塘西岸、南岸与出水口一段
+  const nearShore=([x,z])=>(z>392&&x>520&&x<692&&z<494)||(x>518&&x<556&&z>350&&z<=392);
+  for(let i=0;i<bank.length;i+=4) {
+    const a=bank[i], b=bank[(i+4)%bank.length];
+    if(!(nearShore(a)&&nearShore(b))) continue;
+    put(round,0xe6e3da,a[0],1.15,a[1],.16,2.1,.16);
+    line(a,b,.14,2.15,.16,0xe9e6dd);
+    line(a,b,.12,1.4,.12,0xe9e6dd);
+  }
   const edges=bank.map((point,index)=>[point,bank[(index+1)%bank.length]]);
   for(const [start,end] of edges) line(start,end,1.7,.34,.75,0x8a9e85);
   function crossings(depth) {
@@ -383,15 +426,31 @@ export function buildCampus(scene) {
     box(left,497,12.6,1.3,2.8,.75,white);
   }
   addSports(campus);
-  for(let row=0;row<5;row++) box(850+row*3,278,0,3.5,120,9-row*1.5,row%2?0xe7c7a1:white,.17);
+  // 看台：沿跑道西侧，8 级看台 + 白色膜结构顶棚（对照航拍视频）
+  const stand={x:852,z:285,length:170,angle:.07};
+  const cosA=Math.cos(stand.angle), sinA=Math.sin(stand.angle);
+  for(let row=0;row<8;row++) {
+    const dx=8.75-row*2.5;
+    box(stand.x+dx*cosA,stand.z-dx*sinA,0,2.7,stand.length,1.2+row*1.0,row%2?0xd9e9f1:0xc4dce8,stand.angle);
+  }
+  box(stand.x-10.5*cosA,stand.z+10.5*sinA,0,1.3,stand.length+6,9.6,0xe9ecec,stand.angle);
+  // 膜顶棚只覆盖后排，前排看台露出来，俯视才读得出是看台而不是白板
+  box(stand.x-3.2*cosA,stand.z+3.2*sinA,10.2,15,stand.length-36,.4,0xf4f7f8,stand.angle);
+  for(let step=-3;step<=3;step++) {
+    const along=step*26;
+    for(const dx of [-9.5,3.8]) {
+      const lx=stand.x+dx*cosA+along*sinA, lz=stand.z-dx*sinA+along*cosA;
+      put(round,dx<0?0xbfc6ca:0xe8ebed,lx,5.1,lz,.3,10.2,.3);
+    }
+  }
   for(const left of [786,818,850]) for(const depth of [354,404,408,458]) {
     const sign=depth===354||depth===408?1:-1;
     box(left,depth,0,0.6,0.6,6,dark);
     box(left,depth+sign*1,6,3.5,.4,2.2,white);
   }
   const foliage=[0x55965c,0x79af54,0x4e986c,0x9fc85f,0x69ad65,0x478a59];
-  function tree(left,depth,size=6) {
-    if(onRiver(left,depth,size*.65)) return;
+  function tree(left,depth,size=6,force=false) {
+    if(!force&&onRiver(left,depth,size*.65)) return;
     const high=size*(1.3+random()*.7);
     put(round,0x886847,left,high/2,depth,size*.16,high,size*.16);
     put(crown,foliage[Math.floor(random()*foliage.length)],left,high,depth,size,high*.75,size,random()*4);
@@ -404,6 +463,7 @@ export function buildCampus(scene) {
       tree(start[0]+step*(end[0]-start[0])+random()*3,start[1]+step*(end[1]-start[1])+random()*3,size*(.76+random()*.45));
     }
   }
+  for(const [x,z,size] of [[612,376,5.5],[628,373,6.5],[644,379,5],[620,382,4.5],[637,384,5.5]]) tree(x,z,size,true);
   boundary.forEach((point,index)=>{
     const end=boundary[(index+1)%boundary.length];
     if(index===12) {
@@ -419,7 +479,7 @@ export function buildCampus(scene) {
   grove([526,484],[636,484],17,4.5);
   grove([189,518],[1082,518],23,4);
   for(const [start,end,space,size] of [
-    [[100,460],[421,460],10,7],[[103,432],[330,432]],[[116,315],[385,315]],[[132,244],[247,244]],[[132,270],[246,270]],[[104,371],[321,371],12,5],[[110,398],[320,398],14,4],[[256,181],[255,440],15,4],[[279,182],[279,316],14,4],[[432,357],[432,415],11,4],[[622,317],[799,317],15,4],[[399,174],[800,174],11,7],[[302,166],[376,166]],[[581,357],[632,390],10,5],[[528,421],[659,436],10,7],[[654,364],[659,426],10,7],[[606,347],[654,358],11,5],[[645,475],[880,475],10,6],[[827,170],[845,323],12,5],[[651,247],[743,247],17,5],[[652,273],[744,273],17,5],[[447,245],[482,245],15,4],[[446,274],[482,274],15,4],[[200,166],[250,166]],[[520,209],[520,276]],[[596,212],[595,282]],[[137,183],[235,183]],[[368,119],[403,129]]
+    [[100,460],[421,460],10,7],[[116,315],[385,315]],[[256,181],[255,330],15,4],[[279,182],[279,316],14,4],[[432,357],[432,415],11,4],[[622,317],[799,317],15,4],[[399,174],[800,174],11,7],[[302,166],[376,166]],[[581,357],[632,390],10,5],[[528,421],[659,436],10,7],[[654,364],[659,426],10,7],[[606,347],[654,358],11,5],[[645,475],[880,475],10,6],[[827,170],[845,323],12,5],[[651,247],[743,247],17,5],[[652,273],[744,273],17,5],[[447,245],[482,245],15,4],[[446,274],[482,274],15,4],[[200,166],[250,166]],[[520,209],[520,276]],[[596,212],[595,282]],[[137,183],[235,183]],[[368,119],[403,129]]
   ]) grove(start,end,space,size);
   for(const [geometry,items] of batches) {
     const mesh=new THREE.InstancedMesh(geometry,new THREE.MeshStandardMaterial({roughness:.94,flatShading:geometry===crown}),items.length);

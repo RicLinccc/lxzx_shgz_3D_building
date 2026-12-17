@@ -1,4 +1,4 @@
-# 灵溪中学 · 三禾高中 3D 校园 1.2
+# 灵溪中学 · 三禾高中 3D 校园 1.3
 
 双击 `index.html` 即可离线浏览。也可以只将这个文件上传至静态网站。使用支持 WebGL 2 的浏览器，开启硬件加速。
 
@@ -16,6 +16,6 @@ npm run shots   # 8 个机位截图到 .qa/angles/，用于改动前后对比
 npm run perf    # 采样 draw call / 三角形 / 首屏耗时
 ```
 
-改代码只改 `src/`，`index.html` 是构建产物。接手说明、坐标系、已知问题和路线图见 [docs/HANDOVER.md](docs/HANDOVER.md)。
+改代码只改 `src/`，`index.html` 是构建产物。接手说明、坐标系、已知问题和路线图见 [docs/HANDOVER.md](docs/HANDOVER.md)；卫星图/航拍视频核对记录见 [docs/reference/REFERENCE.md](docs/reference/REFERENCE.md)。
 
 页面不访问第三方资源。
