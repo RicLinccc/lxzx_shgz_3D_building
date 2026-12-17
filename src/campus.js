@@ -70,15 +70,15 @@ function addSports(campus) {
       brush.beginPath();brush.moveTo(1.6,y+9);brush.lineTo(19.4,y+9);brush.moveTo(1.6,y+28);brush.lineTo(19.4,y+28);brush.stroke();
     }
   });
-  // 东南角小足球场（用户截图右下角）：红底绿场，随跑道微倾 .055
-  surface(875,450,20,36,.055,brush=>{
-    brush.fillStyle='#8f3a37';brush.fillRect(0,0,20,36);
-    brush.fillStyle='#2f8a63';brush.fillRect(2,2,16,32);
+  // 东南角小足球场：紧邻篮球场，西侧共用篮球场围栏（x=861），摆正为 20×30
+  surface(873,447,20,30,0,brush=>{
+    brush.fillStyle='#8f3a37';brush.fillRect(0,0,20,30);
+    brush.fillStyle='#2f8a63';brush.fillRect(2,2,16,26);
     brush.strokeStyle='#f4f6f2';brush.lineWidth=.5;
-    brush.strokeRect(2,2,16,32);
-    brush.beginPath();brush.moveTo(2,18);brush.lineTo(18,18);brush.stroke();
-    circle(brush,10,18,2.6);
-    brush.strokeRect(5.5,2,9,4.2);brush.strokeRect(5.5,29.8,9,4.2);
+    brush.strokeRect(2,2,16,26);
+    brush.beginPath();brush.moveTo(2,15);brush.lineTo(18,15);brush.stroke();
+    circle(brush,10,15,2.4);
+    brush.strokeRect(5.5,2,9,3.6);brush.strokeRect(5.5,24.4,9,3.6);
   });
 }
 
@@ -682,6 +682,18 @@ export function buildCampus(scene) {
     put(gablePrism,0xf2e6cf,stand.x-1.1*cosA+along*sinA,10.3,stand.z+1.1*sinA+along*cosA,18,4.2,13,stand.angle);
     S(-1.1,along,12.15,18,.32,.3,0x8a949b);
   }
+  // 排球场北侧、看台北端旁的石砖地（用户蓝框：操场北侧那块）
+  box(846.5,202,0.25,55,18,0.4,0xd6d1c5);
+  {
+    const northTex=stoneMap.clone();
+    northTex.needsUpdate=true;
+    northTex.repeat.set(55/4,18/4);
+    const northPave=new THREE.Mesh(new THREE.PlaneGeometry(55,18),new THREE.MeshStandardMaterial({map:northTex,roughness:.92}));
+    northPave.rotation.x=-Math.PI/2;
+    northPave.position.set(846.5,0.66,202);
+    northPave.receiveShadow=true;
+    campus.add(northPave);
+  }
   // 看台与球场/小足球场之间的铺装：排球场—篮球场之间的横向步道 + 看台南端—小足球场之间的步道小广场
   box(840.5,346,0.25,41,8,0.4,0xd6d1c5);
   box(873,413.5,0.25,22,33,0.4,0xd6d1c5);
@@ -704,11 +716,13 @@ export function buildCampus(scene) {
     line([x0,z0],[x1,z1],.14,2.2,.14,0xdfe5e8);
     line([x0,z0],[x1,z1],.12,.35,.16,0xdfe5e8);
   }
-  // 按用户蓝线改道：围栏只围东北角这一片球场 = 蓝线 L（西+南）+ 北段 828→861 + 东段 349→406，闭合成一圈；其它外圈围栏删除
+  // 按用户指正：6 片球场里只有东北角（靠看台）那片不拦，其余 5 片全围起来；蓝线 L 正是这 5 片围栏的缺口边
+  fenceRun(765,349,828,349);
+  fenceRun(765,349,765,463);
+  fenceRun(765,463,861,463);
+  fenceRun(861,406,861,463);
   fenceRun(828,349,828,406);
   fenceRun(828,406,861,406);
-  fenceRun(828,349,861,349);
-  fenceRun(861,349,861,406);
   // 3 片排球场（无围栏、无停车）：红色台基 + 排球场东侧的灰白石砖铺装
   box(831.5,276,0,21,130,1.2,0x8f3a37);
   box(852.5,276,0.25,19,132,0.4,0xd6d1c5);
@@ -722,16 +736,14 @@ export function buildCampus(scene) {
     stripPave.receiveShadow=true;
     campus.add(stripPave);
   }
-  // 东南角小足球场台基与围网（随跑道倾角旋转）
-  box(875,450,0,22,38,1.2,0x8f3a37,.055);
-  {
-    const cc=Math.cos(.055), ss=Math.sin(.055);
-    const corners=[[-11,-19],[11,-19],[11,19],[-11,19]].map(([x,z])=>[875+x*cc+z*ss,450-x*ss+z*cc]);
-    for(let i=0;i<4;i++) fenceRun(corners[i][0],corners[i][1],corners[(i+1)%4][0],corners[(i+1)%4][1]);
-  }
+  // 东南角小足球场：紧贴篮球场东侧，西边共用篮球场围栏（x=861, z 431~463），其余三边自围
+  box(873,447,0,22,32,1.2,0x8f3a37);
+  fenceRun(862,431,884,431);
+  fenceRun(884,431,884,463);
+  fenceRun(862,463,884,463);
   function tree(left,depth,size=6,force=false) {
     if(!force&&onRiver(left,depth,size*.65)) return;
-    if(!force&&((left>1056&&left<1090&&depth>281&&depth<323)||(left>861&&left<890&&depth>429&&depth<474)||(left>797&&left<825&&depth>139&&depth<161))) return;
+    if(!force&&((left>1056&&left<1090&&depth>281&&depth<323)||(left>861&&left<890&&depth>429&&depth<474)||(left>797&&left<825&&depth>139&&depth<161)||(left>818&&left<876&&depth>192&&depth<212))) return;
     const tall=random()<.22;
     const high=size*(tall?1.7+random()*.5:1.3+random()*.7);
     put(round,0x886847,left,high/2,depth,size*.16,high,size*.16);
