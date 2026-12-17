@@ -170,6 +170,18 @@ export function buildCampus(scene) {
       box(left+3.25,lotZ,2.9,4.5,5,1.5,0x7c97a8);
     }
   }
+  // 校门东侧停车场上方 4 组白色车棚（卫星图白顶 + 视频里一字排开的棚架）
+  for(const left of [520,547,574,601]) {
+    box(left+12,462,4.7,24,9.5,.3,0xf4f6f6);
+    for(const dx of [-11,11]) for(const dz of [-3.8,3.8]) put(round,0xc9cfd3,left+12+dx,2.35,462+dz,.22,4.7,.22);
+  }
+  // 东侧道路边的一排停车（视频里教学楼与跑道之间的路边）
+  for(const depth of [222,238,253,270,286,305,320]) {
+    if(random()<.3) continue;
+    const color=carColors[Math.floor(random()*carColors.length)];
+    box(823,depth,0.8,5,10,2.1,color);
+    box(823,depth,2.9,4.5,5,1.5,0x7c97a8);
+  }
   const cream=0xfff3d9, white=0xfffcf2, accent=0xc06b50, glass=0x48647a;
   function block(left,depth,width,length,floors,style='regular',vertical=false) {
     const storey=7.45, height=floors*storey, angle=vertical?Math.PI/2:0;
@@ -302,6 +314,12 @@ export function buildCampus(scene) {
   box(474,478,14,40,.5,1.3,0xe0493f);
   put(round,0xf2f0ea,447,4.75,477,.8,9.5,.8);
   put(round,0xf2f0ea,501,4.75,477,.8,9.5,.8);
+  // 深色钢雨棚：格构棚架向门前广场出挑（不做成整板，避免从上方挡住门头）
+  for(const dx of [-45,-27,-9,9,27,45]) box(474+dx,480,15.6,.6,24,.35,0x3d454c);
+  for(const side of [-1,1]) box(474+side*45,480,15.6,.8,24,.35,0x3d454c);
+  box(474,468,15.6,90,.8,.35,0x3d454c);
+  box(474,492,15.5,93,1.0,.75,0x2f363d);
+  for(const left of [429,449,499,519]) box(left,490.5,0,0.55,0.55,15.0,0x3d454c);
   const sign=document.createElement('canvas');
   sign.width=1024;
   sign.height=96;
