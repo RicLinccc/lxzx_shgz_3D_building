@@ -20,13 +20,14 @@ const PROFILE = resolve(ROOT, '.qa/tmp/profile-perf');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const HOOK = `(() => {
-  const stats = window.__gpu = { calls: 0, triangles: 0 };
+  const stats = window.__gpu = { calls: 0, triangles: 0, instances: 0 };
   const wrap = (proto, name, instanced) => {
     const original = proto[name];
     if (!original) return;
     proto[name] = function (mode, count, ...rest) {
       const instances = instanced ? (rest.at(-1) | 0 || 1) : 1;
       stats.calls += 1;
+      stats.instances += instances;
       stats.triangles += (count | 0) * instances / 3;
       return original.apply(this, arguments);
     };
@@ -65,7 +66,7 @@ try {
   await sleep(4000);
 
   // 静止时不渲染（按需绘制），这里手动触发一次单帧。
-  await evaluate('window.__gpu.calls = 0; window.__gpu.triangles = 0; document.getElementById("plus").click(); true');
+  await evaluate('window.__gpu.calls = 0; window.__gpu.triangles = 0; window.__gpu.instances = 0; document.getElementById("plus").click(); true');
   await sleep(400);
   const frame = await evaluate('window.__gpu');
   const heap = await evaluate('performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null');
@@ -73,6 +74,7 @@ try {
 
   console.log(JSON.stringify({
     drawCallsPerFrame: frame.calls,
+    drawInstancesPerFrame: frame.instances,
     trianglesPerFrame: Math.round(frame.triangles),
     jsHeapMB: heap,
     timingMs: nav,

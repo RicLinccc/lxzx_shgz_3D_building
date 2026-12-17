@@ -105,7 +105,11 @@ export function buildCampus(scene) {
   }
   function shape(points, base, height, color, bevel = 0) {
     const outline = new THREE.Shape(points.map(([left, depth]) => new THREE.Vector2(left,-depth)));
-    const geometry = new THREE.ExtrudeGeometry(outline, {depth:height, bevelEnabled:bevel>0, bevelThickness:bevel, bevelSize:bevel, bevelSegments:3});
+    // three 0.175 的 ExtrudeGeometry 在 bevelEnabled=false 时不会生成上下盖面（bevelSegments 被置 0，内部循环直接跳过），
+    // 所以这里始终开启 bevel；无倒角的调用给一个极小值，避免水面这类平面几何整块消失。
+    const geometry = bevel>0
+      ? new THREE.ExtrudeGeometry(outline, {depth:height, bevelEnabled:true, bevelThickness:bevel, bevelSize:bevel, bevelSegments:3})
+      : new THREE.ExtrudeGeometry(outline, {depth:height, bevelEnabled:true, bevelThickness:.001, bevelSize:.001, bevelSegments:1});
     geometry.rotateX(-Math.PI/2);
     const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({color}));
     mesh.position.y = base;
@@ -278,7 +282,7 @@ export function buildCampus(scene) {
     [531,367],[557,360],[553,321],[550,263],[550,219],[540,211],[501,197],
     [448,196],[373,213],[311,216],[257,208],[197,193],[147,183]
   ],true).getSpacedPoints(480).slice(0,-1).map(point=>[point.x,point.z]);
-  shape(bank,.02,.5,0x247679);
+  shape(bank,.02,.5,0x2d8291);
   const edges=bank.map((point,index)=>[point,bank[(index+1)%bank.length]]);
   for(const [start,end] of edges) line(start,end,1.7,.34,.75,0x8a9e85);
   function crossings(depth) {
@@ -302,12 +306,13 @@ export function buildCampus(scene) {
   for(let depth=159;depth<493;depth+=2.65) {
     const hits=crossings(depth);
     for(let index=0;index<hits.length;index+=2) {
-      for(let left=hits[index]+2+random()*2;left<hits[index+1]-1.6;left+=2.8) {
-        if(random()<.045) continue;
+      // 荷叶只盖住部分水面并留出连续空档，河道才读得出来是水；顺带省下一大批三角形。
+      for(let left=hits[index]+2+random()*2;left<hits[index+1]-1.6;left+=3.6) {
+        if(random()<.24) continue;
         const posX=left+random()*1.4-.7, posZ=depth+random()*1.6-.8;
-        const size=1.25+random()*1.05, level=.67+random()*.68;
+        const size=.7+random()*.6, level=.55+random()*.4;
         put(pads,leaves[Math.floor(random()*leaves.length)],posX,level,posZ,size,.22,size*.92,random()*6.28);
-        if(random()>.045) continue;
+        if(random()>.07) continue;
         put(round,0x53894d,posX,1.41,posZ,.09,1.68,.09);
         const blossom=random()>.35?0xff92b9:0xffdee1;
         for(let petal=0;petal<5;petal++) {

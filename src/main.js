@@ -10,7 +10,11 @@ const places = [
   ['西侧楼群',207,282,48,455,.47,.66,'M3 21V4h11v17M14 9h7v12M2 21h20M7 8h3M7 12h3M7 16h3M17 13h1M17 17h1'],
   ['荷花河道',576,389,3,365,-.43,.96,'M12 16Q4 15 3 7q7 0 9 9 2-9 9-9-1 8-9 9ZM9 8l3-5 3 5M3 20q2-2 5 0t5 0 5 0 4 0'],
   ['运动场',942,311,3,405,-.48,.98,'M9 3a7 7 0 0 0-7 7v4a7 7 0 0 0 7 7h6a7 7 0 0 0 7-7v-4a7 7 0 0 0-7-7zM9 7h6a3 3 0 0 1 3 3v4a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3v-4a3 3 0 0 1 3-3Z'],
-  ['校门',474,477,20,320,.15,.56,'M2 21h20M4 21V7h16v14M2 7l10-4 10 4M8 21V11h8v10']
+  ['校门',474,477,20,320,.15,.56,'M2 21h20M4 21V7h16v14M2 7l10-4 10 4M8 21V11h8v10'],
+  // 第 9 项为 true 的只生成 3D 标签、不占底栏按钮
+  ['体育馆',727,390,26,260,.42,.72,'M3 20V9l9-5 9 5v11M3 20h18M7 20v-7h10v7M7 16h10',true],
+  ['篮球场',818,406,2,240,-.12,.86,'M4 4h16v16H4zM4 12h16M12 4v16M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6',true],
+  ['升旗广场',474,397,16,300,.08,.74,'M6 21V4M6 5h11l-2 3.5 2 3.5H6',true]
 ];
 
 function start() {
@@ -20,6 +24,16 @@ function start() {
   renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate=false;
   renderer.shadowMap.needsUpdate=true;
+  renderer.domElement.addEventListener('webglcontextlost',event=>{
+    event.preventDefault();
+    message.textContent='图形上下文丢失，正在尝试恢复…';
+  });
+  renderer.domElement.addEventListener('webglcontextrestored',()=>{
+    // 阴影只烘焙一次，恢复后必须手动重烘，否则整场没有阴影
+    renderer.shadowMap.needsUpdate=true;
+    message.textContent='';
+    render();
+  });
   const scene=new THREE.Scene();
   const camera=new THREE.OrthographicCamera(-600,600,350,-350,1,5000);
   camera.position.set(0,1000,1000);
@@ -57,11 +71,13 @@ function start() {
   const nav=document.querySelector('nav');
   const needle=byId('compass').querySelector('svg');
   let selected=0, overhead=false, animation=0, frame=0;
-  const markers=places.map(([name,left,depth,height],index)=>{
+  const markers=places.map((place,index)=>{
+    const [name,left,depth,height]=place;
     const button=document.createElement('button');
-    button.innerHTML=`<svg viewBox="0 0 24 24"><path d="${places[index][7]}"/></svg>${name}`;
+    button.innerHTML=`<svg viewBox="0 0 24 24"><path d="${place[7]}"/></svg>${name}`;
+    button.dataset.index=String(index);
     button.onclick=()=>focus(index);
-    nav.append(button);
+    if(!place[8]) nav.append(button);
     if(!index) return null;
     const marker=document.createElement('button');
     marker.className='marker';
@@ -75,14 +91,20 @@ function start() {
     renderer.render(scene,camera);
     needle.style.transform=`rotate(${controls.getAzimuthalAngle()}rad)`;
     const visible=[];
-    for(const index of new Set([selected,1,4,2,3,5])) {
+    const order=[selected,...places.map((_,index)=>index).filter(index=>index&&index!==selected)];
+    for(const index of order) {
       if(!index) continue;
       const {marker,point}=markers[index];
       const coords=point.clone().project(camera);
       const left=(coords.x+1)*innerWidth/2, top=(1-coords.y)*innerHeight/2;
-      marker.hidden=left<48||left>innerWidth-48||top<110||top>innerHeight-76||visible.some(([prevX,prevY])=>Math.abs(left-prevX)<92&&Math.abs(top-prevY)<59);
-      if(!marker.hidden) {
-        visible.push([left,top]);
+      // 先显示再量真实尺寸，避免固定像素阈值在窄屏上把标签大面积误判为重叠
+      marker.hidden=false;
+      const width=marker.offsetWidth, height=marker.offsetHeight;
+      const hidden=left<48||left>innerWidth-100||top<110||top>innerHeight-92
+        ||visible.some(([x,y,w,h])=>Math.abs(left-x)<(width+w)/2+8&&Math.abs(top-y)<(height+h)/2+12);
+      marker.hidden=hidden;
+      if(!hidden) {
+        visible.push([left,top,width,height]);
         marker.style.transform=`translate(${Math.round(left)}px,${Math.round(top)-20}px) translate(-50%,-100%)`;
       }
     }
@@ -100,9 +122,10 @@ function start() {
     selected=index;
     overhead=flat;
     byId('plan').setAttribute('aria-pressed',flat);
-    Array.from(nav.children).forEach((button,number)=>{
-      button.classList.toggle('active',number===index);
-      button.setAttribute('aria-pressed',number===index);
+    Array.from(nav.children).forEach(button=>{
+      const active=Number(button.dataset.index)===index;
+      button.classList.toggle('active',active);
+      button.setAttribute('aria-pressed',active);
     });
     const [,left,depth,,width,azimuth,elevation]=places[index];
     const target=new THREE.Vector3(left-564,index?14:10,depth-290);
@@ -128,12 +151,18 @@ function start() {
     }
     animate(begin);
   }
+  let ready=false;
   function resize() {
+    const oldTop=camera.top;
     renderer.setPixelRatio(Math.min(devicePixelRatio,2));
     renderer.setSize(innerWidth,innerHeight);
     camera.top=600*innerHeight/innerWidth;
     camera.bottom=-camera.top;
-    focus(selected,overhead,true);
+    if(!ready) { ready=true; focus(selected,overhead,true); return; }
+    // 窗口变化只换算缩放以保持纵向可见范围，不重置 target/方位角——用户摆好的视角不能被拉回机位默认值
+    camera.zoom*=camera.top/oldTop;
+    camera.updateProjectionMatrix();
+    render();
   }
   addEventListener('resize',resize);
   byId('tags').onclick=()=>{
@@ -145,6 +174,7 @@ function start() {
   renderer.domElement.ondblclick=()=>focus(0);
   byId('full').hidden=!document.fullscreenEnabled;
   byId('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
+  document.addEventListener('fullscreenchange',()=>byId('full').setAttribute('aria-pressed',!!document.fullscreenElement));
   for(const [name,factor] of [['plus',1.3],['minus',1/1.3]]) byId(name).onclick=()=>{
     stop();
     camera.zoom=THREE.MathUtils.clamp(camera.zoom*factor,controls.minZoom,controls.maxZoom);
