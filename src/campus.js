@@ -118,7 +118,7 @@ export function buildCampus(scene) {
     mesh.receiveShadow = true;
     campus.add(mesh);
   }
-  const boundary = [[40,435],[93,169],[149,165],[165,67],[259,62],[411,97],[548,143],[830,149],[1002,140],[1018,152],[1080,443],[1068,469],[854,491],[157,490],[76,471]];
+  const boundary = [[40,435],[93,169],[149,165],[165,67],[259,62],[411,97],[548,143],[830,149],[1002,140],[1048,152],[1092,443],[1068,469],[854,491],[157,490],[76,471]];
   const baseOutline=[...boundary.slice(0,12),[1101,487],[1101,523],[160,523],[110,516],[62,492],[22,467],[12,464],[12,426]];
   shape(baseOutline,-19,11,0xe1e8e6,3);
   shape(baseOutline,-6,5,0x8cb575,1);
@@ -149,6 +149,37 @@ export function buildCampus(scene) {
   road([536,213],[536,331],7);
   for(let left=110;left<810;left+=16) box(left,332,0.72,8,0.9,0.1,0xfff8db);
   box(473,397,0.77,99,101,0.38,path);
+  // 校门内广场：石砖铺装（用户指正：灰白石砖地块 + 对称树阵，不是旗杆广场）
+  const stone=document.createElement('canvas');
+  stone.width=128;
+  stone.height=128;
+  const sb=stone.getContext('2d');
+  const stoneTones=['#d9d6ce','#d2cec4','#dedbd3','#cfcbc0'];
+  let sseed=7;
+  const srand=()=>{sseed=(sseed*1103515245+12345)&0x7fffffff;return sseed/0x7fffffff;};
+  for(let r=0;r<4;r++) for(let c=0;c<2;c++) {
+    sb.fillStyle=stoneTones[Math.floor(srand()*stoneTones.length)];
+    sb.fillRect(c*64+(r%2?8:0),r*32,64,32);
+  }
+  sb.strokeStyle='#bdb8ac';
+  sb.lineWidth=2;
+  for(let r=0;r<=4;r++) { sb.beginPath(); sb.moveTo(0,r*32); sb.lineTo(128,r*32); sb.stroke(); }
+  for(let r=0;r<4;r++) { const off=r%2?8:0; for(let c=0;c<=2;c++) { sb.beginPath(); sb.moveTo(c*64+off,r*32); sb.lineTo(c*64+off,r*32+32); sb.stroke(); } }
+  const stoneMap=new THREE.CanvasTexture(stone);
+  stoneMap.colorSpace=THREE.SRGBColorSpace;
+  stoneMap.wrapS=stoneMap.wrapT=THREE.RepeatWrapping;
+  stoneMap.repeat.set(25,25);
+  stoneMap.anisotropy=8;
+  const plazaFloor=new THREE.Mesh(new THREE.PlaneGeometry(99,101),new THREE.MeshStandardMaterial({map:stoneMap,roughness:.92}));
+  plazaFloor.rotation.x=-Math.PI/2;
+  plazaFloor.position.set(473,1.16,397);
+  plazaFloor.receiveShadow=true;
+  campus.add(plazaFloor);
+  // 对称树阵：中轴两侧各一列
+  for(const sx of [-1,1]) for(const pz of [360,384,408,432]) {
+    box(474+sx*25,pz,1.16,5,5,.35,0xcfc9bb);
+    tree(474+sx*25,pz,4.2,true);
+  }
   box(473,464,0.76,79,51,0.38,0xd9d9d4);
   for(let left=441;left<507;left+=6) box(left,437,1.16,3,10,0.12,0xffffff);
   box(574,467,0.1,112,26,0.6,asphalt);
@@ -381,9 +412,7 @@ export function buildCampus(scene) {
   westPlaque.rotation.y=westAngle;
   westPlaque.position.set(58-1.24,6.3,453+1.24);
   campus.add(westPlaque);
-  for(const left of [468,474,480]) put(round,0xf2f2e9,left,14,371,.52,27,.52);
-  box(474,371,0,22,8,2,0xb7b8b5);
-  box(478,371,23,8,.45,5,0xea4438);
+
   function curve(points,closed=false) {
     return new THREE.CatmullRomCurve3(points.map(([left,depth])=>new THREE.Vector3(left,0,depth)),closed);
   }
@@ -540,8 +569,19 @@ export function buildCampus(scene) {
     box(left,495,13,.6,4.6,.5,dark);
     box(left,497,12.6,1.3,2.8,.75,white);
   }
+  // 升旗广场：在操场最东侧（用户指正；视频里红旗立在跑道东侧树带间）
+  box(1054,302,0.2,22,34,0.5,0xc9c3b6);
+  box(1054,302,0.7,22,34,0.12,0xe3ddd0);
+  for(const sz of [-1,1]) for(const sx of [-1,1]) {
+    box(1054+sx*8.5,302+sz*12,0.82,4,5,.3,0xd9d2c0);
+    put(round,0x6aa85e,1054+sx*8.5,1.55,302+sz*12,1.1,1.5,1.1);
+  }
+  box(1054,302,0.82,10,10,.7,0xf1efe8);
+  box(1054,302,1.52,6.5,6.5,.35,0xe6e2d8);
+  put(round,0xf4f4ef,1054,13.5,302,.5,25,.5);
+  box(1054+3.3,302,24.2,6.2,.25,3.6,0xea4438);
   // 运动场与篮球场地坪加正式台基（原先是有高度的无厚度平面，低角度看像悬空贴纸）
-  box(955,305,0,174,306,1.2,path,.055);
+  box(955,305,0,174,306,1.2,lawn,.055);
   box(812,406,0,100,112,1.2,path);
   addSports(campus);
   // 看台：沿跑道西侧，8 级看台 + 白色膜结构顶棚（对照航拍视频）
@@ -583,6 +623,7 @@ export function buildCampus(scene) {
   fenceRun(861,349,861,463);
   function tree(left,depth,size=6,force=false) {
     if(!force&&onRiver(left,depth,size*.65)) return;
+    if(!force&&left>1040&&left<1068&&depth>283&&depth<321) return;
     const tall=random()<.22;
     const high=size*(tall?1.7+random()*.5:1.3+random()*.7);
     put(round,0x886847,left,high/2,depth,size*.16,high,size*.16);
