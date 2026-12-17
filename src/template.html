@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>灵溪中学 · 三禾高中 | 3D 校园</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 52% 40%,#f4f8f7,#dce9ee 85%);color:#173948;font:14px 'Microsoft YaHei','PingFang SC',sans-serif;overflow:hidden;user-select:none}button{color:inherit;font:inherit;background:none;border:0;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background .18s,color .18s}button:hover{background:#e5f2f2}button:active{transform:scale(.96)}button:focus-visible{outline:3px solid #35adad}svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}#view,canvas,#labels{position:fixed;inset:0;width:100%;height:100%;display:block}canvas{touch-action:none;cursor:grab}canvas:active{cursor:grabbing}#labels{pointer-events:none}header{position:fixed;top:30px;left:34px;display:flex;gap:15px;align-items:center;pointer-events:none}.logo{width:51px;height:51px;background:#106c70;border-radius:16px;color:white;display:grid;place-items:center;box-shadow:0 5px 14px #12566122}.logo svg{width:35px;height:35px;stroke-width:1.35}h1{font-size:23px;letter-spacing:1.4px;margin:0;font-weight:750}h1 small{font-size:16px;font-weight:500;letter-spacing:1px}header p{font:bold 10px Arial,sans-serif;letter-spacing:2.65px;margin:6px 0 0;color:#476876}.panel{background:#ffffffed;box-shadow:0 6px 22px #244f6014,0 1px 4px #244f600c;border:1px solid #fff;border-radius:16px;display:flex;padding:5px;gap:3px}.tools{position:fixed;right:32px;top:30px}.panel button{height:40px;min-width:40px;border-radius:11px;gap:7px}.tools button{padding:0 12px;font-size:13px}.tools button[aria-pressed=true]{color:#066f70;background:#def0ec}.rail{position:fixed;right:32px;bottom:34px;flex-direction:column}.rail button+button{border-top:1px solid #e6eef0;border-radius:0}.rail button:hover{border-radius:10px}.rail #compass{height:49px;position:relative}.rail #compass svg{width:32px;height:32px;stroke:none}nav{position:fixed;left:50%;transform:translateX(-50%);bottom:34px;white-space:nowrap}nav.panel{padding:7px;gap:4px;border-radius:20px}nav.panel button{height:46px;padding:0 19px;font-weight:600;border-radius:14px}nav button.active{color:white;background:#106e70;box-shadow:0 3px 9px #106e7030}.marker{position:absolute;left:0;top:0;white-space:nowrap;pointer-events:auto;padding:7px 12px;color:#193c46;background:#fffffff5;box-shadow:0 3px 12px #13364133;border:1px solid white;border-radius:9px;font-size:13px;font-weight:600;will-change:transform}.marker:after,.marker:before{content:'';position:absolute;top:100%;left:50%;background:white;width:2px;height:20px;margin-left:-1px;box-shadow:0 1px 3px #1235}.marker:before{top:calc(100% + 16px);width:7px;height:7px;border:2px solid white;margin-left:-5.5px;border-radius:50%;background:#118a83;z-index:1}.marker:hover{background:#116e70;color:white}.hint{position:fixed;left:34px;bottom:39px;color:#506f7b;font-size:12px;display:flex;gap:8px;align-items:center;line-height:1.8;pointer-events:none}.hint svg{height:25px;width:23px}#message{position:absolute;top:48%;width:100%;text-align:center;line-height:2;pointer-events:none}#message:empty{display:none}[hidden]{display:none!important}
+@media(max-width:1100px){.hint{display:none}nav.panel button{padding:0 13px}.rail{right:18px;bottom:100px}.tools{right:18px;top:18px}header{left:18px;top:18px}}
+@media(max-width:740px){.logo{width:38px;height:38px;border-radius:12px}.logo svg{width:27px;height:27px}header{gap:9px}h1{font-size:18px}h1 small{font-size:12px}header p{font-size:8px;letter-spacing:1.55px;margin-top:3px}.tools{gap:1px;padding:3px}.tools button{min-width:33px;height:33px;padding:0 6px}.tools span{display:none}nav.panel{width:calc(100% - 22px);bottom:max(14px,env(safe-area-inset-bottom));gap:0;padding:5px}nav.panel button{height:55px;flex:1;min-width:0;padding:0 2px;flex-direction:column;font-size:11px;gap:5px}.marker{font-size:11px;padding:5px 8px}.rail{right:12px;bottom:96px;padding:3px}.rail button{min-width:34px;height:34px}.rail #compass{height:40px}}
+@media(max-width:380px){h1 small{display:none}header p{letter-spacing:1px;font-size:7px}.tools{right:8px}header{left:10px}}
+@media(max-height:510px){nav.panel{bottom:7px;width:max-content;gap:0;padding:4px}nav.panel button{flex-direction:row;font-size:12px;height:34px;padding:0 10px}header,.tools{top:9px}.rail{right:10px;bottom:9px}.rail button{height:32px}.hint{display:none}.marker{font-size:11px;padding:4px 8px}}
+</style>
+<style>html,body{height:100%}body{background:radial-gradient(ellipse at 50% 40%,#f8fbfc,#dce9ee 92%)}</style>
+</head>
+<body>
+<main id="view" aria-label="灵溪中学三维沙盘"></main>
+<div id="labels"></div>
+<header><div class="logo"><svg viewBox="0 0 32 32"><path d="M3 25V10l9 4v13L3 23m26 2V10l-9 4v13l9-4M6 8l10-5 10 5-10 5zM16 13v15M6 15l3 1.5M6 19l3 1.5M26 15l-3 1.5M26 19l-3 1.5"/></svg></div><div><h1>灵溪中学 <small>· 三禾高中</small></h1><p>LINGXI HIGH SCHOOL</p></div></header>
+<aside class="panel tools" aria-label="显示设置">
+<button id="tags" aria-pressed="true" title="地标标签" aria-label="地标标签"><svg viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg><span>地标</span></button>
+<button id="plan" title="切换俯视图" aria-label="俯视图" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg><span>俯视</span></button>
+<button id="full" title="切换全屏" aria-label="切换全屏"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6M3 15v6h6m6 0h6v-6M21 3v6"/></svg></button>
+</aside>
+<nav class="panel" aria-label="校园视角"></nav>
+<aside class="panel rail" aria-label="镜头控制">
+<button id="compass" title="恢复初始视角" aria-label="恢复初始视角"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" stroke="#d9e6e8"/><path fill="#e46f55" d="M18 4 24 20 18 17 12 20Z"/><path fill="#7a99a4" d="M18 32 24 20 18 22 12 20Z"/></svg></button>
+<button id="plus" title="放大" aria-label="放大"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+<button id="minus" title="缩小" aria-label="缩小"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+</aside>
+<div class="hint"><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/></svg>左键旋转 · 右键平移<br>滚轮缩放 · 双击复位</div>
+<div id="message" role="status">正在加载校园…</div>
+<!--bundle-->
+</body>
+</html>
