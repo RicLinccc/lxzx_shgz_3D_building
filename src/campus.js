@@ -129,26 +129,23 @@ export function buildCampus(scene) {
   road([98,332],[847,332],16);
   road([270,94],[270,173]);
   road([270,219],[270,330]);
-  road([106,447],[425,447]);
-  road([86,320],[72,447],10);
+  road([68,447],[420,447]);
+  road([76,320],[60,447],10);
   road([204,330],[204,448],10);
   road([339,331],[339,447],9);
   road([390,221],[390,331],11);
   road([474,330],[474,487],26);
   road([811,193],[811,345]);
   road([676,333],[676,422]);
-  road([757,332],[757,460],9);
-  road([511,448],[631,448],11);
+  road([525,448],[631,448],11);
   road([692,448],[757,448],11);
-  road([111,209],[270,209],8);
+  road([111,212],[258,212],7);
   road([111,265],[270,265],7);
   road([76,385],[338,385],8);
   road([390,218],[390,222],11);
-  road([405,199],[539,199],6);
   road([601,196],[811,196],6);
   road([119,207],[98,334],9);
-  road([536,199],[536,331],7);
-  road([599,196],[599,331],5);
+  road([536,213],[536,331],7);
   for(let left=110;left<810;left+=16) box(left,332,0.72,8,0.9,0.1,0xfff8db);
   box(473,397,0.77,99,101,0.38,path);
   box(473,464,0.76,79,51,0.38,0xd9d9d4);
@@ -159,6 +156,18 @@ export function buildCampus(scene) {
     if(random()>0.49){
       box(left+3.5,463,0.8,5,10,2.1,random()>.3?0xf9f8ee:dark);
       box(left+3.5,463,2.9,4.5,5,1.5,0x7c97a8);
+    }
+  }
+  // 西南沿街停车场（原先是绿化带；用户指正 + 卫星图可见整排停放车辆）
+  const lotX0=127, lotX1=415, lotZ=470;
+  box((lotX0+lotX1)/2,lotZ,0.1,lotX1-lotX0,24,0.6,asphalt);
+  const carColors=[0xf9f8ee,0x303d47,0xb04843,0x3f6e88,0xe7c7a1,0xd9dde0];
+  for(let left=lotX0+7;left<lotX1-4;left+=6.5) {
+    box(left,lotZ,0.71,0.6,14,0.1,0xffffff);
+    if(random()>0.42) {
+      const color=carColors[Math.floor(random()*carColors.length)];
+      box(left+3.25,lotZ,0.8,5,10,2.1,color);
+      box(left+3.25,lotZ,2.9,4.5,5,1.5,0x7c97a8);
     }
   }
   const cream=0xfff3d9, white=0xfffcf2, accent=0xc06b50, glass=0x48647a;
@@ -213,7 +222,7 @@ export function buildCampus(scene) {
   }
   // 西侧 7 栋：位置与进深按卫星图逐栋校准（原先统一 107×18 的薄板，实际进深 30~36）
   for(const [left,depth,width,length] of [
-    [139,357,114,36],[139,414,114,36],[270,357,114,36],[270,414,114,36],
+    [139,360,114,36],[139,416,114,36],[270,360,114,36],[270,416,114,36],
     [183,237,112,36],[183,288,112,30],
     [217,141,94,36]
   ]) block(left,depth,width,length,6);
@@ -309,6 +318,30 @@ export function buildCampus(scene) {
   // 匾额落在门头板前表面（z=480）之外
   plaque.position.set(474,11.5,480.15);
   campus.add(plaque);
+  // 西门（西南角小门）：开在西南围墙缺口处，面向弯道
+  const westAngle=-Math.PI/4;
+  put(round,0xf2f0ea,50.5,3.1,445.5,.7,6.2,.7);
+  put(round,0xf2f0ea,65.5,3.1,460.5,.7,6.2,.7);
+  box(58,453,5.2,19,3.4,2.2,0xf5f3ee,westAngle);
+  box(58,453,7.4,19.6,3.8,.4,0x7d8994,westAngle);
+  box(58,453,0.3,16,9,.35,asphalt,westAngle);
+  const westSign=document.createElement('canvas');
+  westSign.width=256;
+  westSign.height=96;
+  const westBrush=westSign.getContext('2d');
+  westBrush.fillStyle='#fff3d9';
+  westBrush.fillRect(0,0,256,96);
+  westBrush.fillStyle='#993732';
+  westBrush.font='bold 62px "Microsoft YaHei", sans-serif';
+  westBrush.textAlign='center';
+  westBrush.textBaseline='middle';
+  westBrush.fillText('西 门',128,52);
+  const westMap=new THREE.CanvasTexture(westSign);
+  westMap.colorSpace=THREE.SRGBColorSpace;
+  const westPlaque=new THREE.Mesh(new THREE.PlaneGeometry(6.4,2),new THREE.MeshBasicMaterial({map:westMap}));
+  westPlaque.rotation.y=westAngle;
+  westPlaque.position.set(58-1.24,6.3,453+1.24);
+  campus.add(westPlaque);
   for(const left of [468,474,480]) put(round,0xf2f2e9,left,14,371,.52,27,.52);
   box(474,371,0,22,8,2,0xb7b8b5);
   box(478,371,23,8,.45,5,0xea4438);
@@ -404,6 +437,12 @@ export function buildCampus(scene) {
   }
   bridge(270,196,46,12,true);
   bridge(661.5,448,61,11);
+  // 主干道跨出水口处补小桥栏杆，不再让路面裸压在水面上
+  for(const z of [322.2,341.8]) {
+    line([566,z],[624,z],.22,2.25,.22,0xe9e6dd);
+    line([566,z],[624,z],.16,1.35,.16,0xe9e6dd);
+    for(let x=566;x<=624;x+=5.8) put(round,0xe6e3da,x,1.15,z,.18,2.2,.18);
+  }
   for(let left=546;left<602;left+=16) box(left,332,2.5,8,.9,.1,0xfff8db);
 
   const street=curve([[16,445],[45,454],[82,482],[125,501],[165,505],[430,505],[614,504],[802,506],[945,504],[1097,505]]);
@@ -511,14 +550,19 @@ export function buildCampus(scene) {
       line([431,490],end,2,0,4,cream);
       return;
     }
+    if(index===14) {
+      // 西南角留出西门：墙只画两小段，不种树
+      line(point,[49,444],2,0,4,cream);
+      line([67,462],end,2,0,4,cream);
+      return;
+    }
     line(point,end,2,0,4,cream);
-    grove([point[0]*.98+11,point[1]*.95+14],[end[0]*.98+11,end[1]*.95+14],10,7.6);
+    if(index!==13) grove([point[0]*.98+11,point[1]*.95+14],[end[0]*.98+11,end[1]*.95+14],10,7.6);
   });
-  grove([146,484],[423,484],17,4.5);
   grove([526,484],[636,484],17,4.5);
   grove([189,518],[1082,518],23,4);
   for(const [start,end,space,size] of [
-    [[100,460],[421,460],10,7],[[116,315],[385,315]],[[256,181],[255,330],15,4],[[279,182],[279,316],14,4],[[432,357],[432,415],11,4],[[622,317],[799,317],15,4],[[399,174],[800,174],11,7],[[302,166],[376,166]],[[581,357],[632,390],10,5],[[528,421],[659,436],10,7],[[654,364],[659,426],10,7],[[606,347],[654,358],11,5],[[645,475],[880,475],10,6],[[827,170],[845,323],12,5],[[651,247],[743,247],17,5],[[652,273],[744,273],17,5],[[447,245],[482,245],15,4],[[446,274],[482,274],15,4],[[200,166],[250,166]],[[520,209],[520,276]],[[596,212],[595,282]],[[137,183],[235,183]],[[368,119],[403,129]]
+    [[116,315],[385,315]],[[256,181],[255,330],15,4],[[279,182],[279,316],14,4],[[432,357],[432,415],11,4],[[622,317],[799,317],15,4],[[399,174],[800,174],11,7],[[302,166],[376,166]],[[581,357],[632,390],10,5],[[528,421],[659,436],10,7],[[654,364],[659,426],10,7],[[606,347],[654,358],11,5],[[645,475],[880,475],10,6],[[827,170],[845,323],12,5],[[651,247],[743,247],17,5],[[652,273],[744,273],17,5],[[447,245],[482,245],15,4],[[446,274],[482,274],15,4],[[200,166],[250,166]],[[520,209],[520,276]],[[596,212],[595,282]],[[137,183],[235,183]],[[368,119],[403,129]]
   ]) grove(start,end,space,size);
   for(const [geometry,items] of batches) {
     const mesh=new THREE.InstancedMesh(geometry,new THREE.MeshStandardMaterial({roughness:.94,flatShading:geometry===crown||geometry===cypress}),items.length);
