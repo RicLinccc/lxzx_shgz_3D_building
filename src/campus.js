@@ -623,15 +623,15 @@ export function buildCampus(scene) {
   box(968,305,0,174,306,1.2,lawn,.055);
   box(812,406,0,100,112,1.2,path);
   addSports(campus);
-  // 看台（对照视频近景）：南北两段共 8 组白色膜棚（5+3，中间留通道），8 级看台
-  const stand={x:859,z:271,length:150,angle:.055};
+  // 看台（对照视频/用户标注）：南端延伸到篮球场北排旁、与右下角小足球场之间留铺装步道
+  const stand={x:870,z:300,length:188,angle:.055};
   const cosA=Math.cos(stand.angle), sinA=Math.sin(stand.angle);
   for(let row=0;row<8;row++) {
-    const dx=8.75-row*2.5;
-    box(stand.x+dx*cosA,stand.z-dx*sinA,0,2.7,stand.length,1.2+row*1.0,row%2?0xd9e9f1:0xc4dce8,stand.angle);
+    const dx=8.6-row*2.4;
+    box(stand.x+dx*cosA,stand.z-dx*sinA,0,2.5,stand.length,1.2+row*1.0,row%2?0xd9e9f1:0xc4dce8,stand.angle);
   }
-  box(stand.x-10.5*cosA,stand.z+10.5*sinA,0,1.3,stand.length+6,9.6,0xe9ecec,stand.angle);
-  const moduleLen=17.5, gap=8;
+  box(stand.x-10.0*cosA,stand.z+10.0*sinA,0,1.3,stand.length+6,9.6,0xe9ecec,stand.angle);
+  const moduleLen=(stand.length-8)/8, gap=8;
   const blocks=[{start:-stand.length/2,end:-stand.length/2+5*moduleLen,count:5},{start:-stand.length/2+5*moduleLen+gap,end:stand.length/2,count:3}];
   for(const block of blocks) {
     for(let m=0;m<block.count;m++) {
@@ -644,14 +644,15 @@ export function buildCampus(scene) {
     const mid=(block.start+block.end)/2, len=block.end-block.start-4;
     box(stand.x+7.2*cosA+mid*sinA,stand.z-7.2*sinA+mid*cosA,9.5,.35,len,1.1,0xc9403a,stand.angle);
   }
-  for(const along of [-70,-38.75,-7.5,34,64]) {
+  for(const along of [-94,-71.5,-49,-26.5,-4,26.5,49,71.5,94]) {
     for(const dx of [-9.5,3.8]) {
       const lx=stand.x+dx*cosA+along*sinA, lz=stand.z-dx*sinA+along*cosA;
       put(round,dx<0?0xbfc6ca:0xe8ebed,lx,5.1,lz,.3,10.2,.3);
     }
   }
-  // 看台前的铺装步道
-  box(stand.x+9.5*cosA,stand.z-9.5*sinA,0.25,9,stand.length,0.4,0xd6d1c5,stand.angle);
+  // 看台与球场/小足球场之间的铺装：排球场—篮球场之间的横向步道 + 看台南端—小足球场之间的步道小广场
+  box(840.5,346,0.25,41,8,0.4,0xd6d1c5);
+  box(873,413.5,0.25,22,33,0.4,0xd6d1c5);
   // 篮球场篮架：每片球场两端各一个（立柱 + 白色篮板 + 橙色篮筐）
   for(const cx of [780,812,844]) for(const cz of [379,433]) for(const end of [-1,1]) {
     const hz=cz+end*22;
