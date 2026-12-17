@@ -103,6 +103,9 @@ export function buildCampus(scene) {
   const cubes = new THREE.BoxGeometry();
   const crown = new THREE.IcosahedronGeometry(1, 1);
   const cypress = new THREE.ConeGeometry(1, 1, 7);
+  const gablePrism = new THREE.ExtrudeGeometry(new THREE.Shape([new THREE.Vector2(-1,0),new THREE.Vector2(1,0),new THREE.Vector2(0,1)]),{depth:1,bevelEnabled:false});
+  gablePrism.rotateY(Math.PI/2);
+  gablePrism.translate(-.5,0,0);
   const round = new THREE.CylinderGeometry(1, 1, 1, 16);
   const foliage=[0x55965c,0x79af54,0x4e986c,0x9fc85f,0x69ad65,0x478a59];
   const batches = new Map();
@@ -237,13 +240,6 @@ export function buildCampus(scene) {
   for(const left of [520,547,574,601]) {
     box(left+12,462,4.7,24,9.5,.3,0xf4f6f6);
     for(const dx of [-11,11]) for(const dz of [-3.8,3.8]) put(round,0xc9cfd3,left+12+dx,2.35,462+dz,.22,4.7,.22);
-  }
-  // 东侧道路边的一排停车（视频里教学楼与跑道之间的路边）
-  for(const depth of [222,238,253,270,286,305,320]) {
-    if(random()<.3) continue;
-    const color=carColors[Math.floor(random()*carColors.length)];
-    box(823,depth,0.8,5,10,2.1,color);
-    box(823,depth,2.9,4.5,5,1.5,0x7c97a8);
   }
   const cream=0xfff3d9, white=0xfffcf2, accent=0xc06b50, glass=0x48647a;
   function block(left,depth,width,length,floors,style='regular',vertical=false,flip=false) {
@@ -623,32 +619,68 @@ export function buildCampus(scene) {
   box(968,305,0,174,306,1.2,lawn,.055);
   box(812,406,0,100,112,1.2,path);
   addSports(campus);
-  // 看台（对照视频/用户标注）：南端延伸到篮球场北排旁、与右下角小足球场之间留铺装步道
+  // 看台（对照视频、用户标注与主席台照片）：南北两侧看台 + 中间主席台，二者之间各留一道可穿行的过道
   const stand={x:870,z:300,length:188,angle:.055};
   const cosA=Math.cos(stand.angle), sinA=Math.sin(stand.angle);
+  const S=(dx,along,base,wx,lz,hy,color)=>box(stand.x+dx*cosA+along*sinA,stand.z-dx*sinA+along*cosA,base,wx,lz,hy,color,stand.angle);
+  const sideLen=47, sideMid=70.5;
+  // 两侧看台 8 级台阶（中间主席台与过道处断开）
   for(let row=0;row<8;row++) {
     const dx=8.6-row*2.4;
-    box(stand.x+dx*cosA,stand.z-dx*sinA,0,2.5,stand.length,1.2+row*1.0,row%2?0xd9e9f1:0xc4dce8,stand.angle);
+    for(const sign of [-1,1]) S(dx,sign*sideMid,0,2.5,sideLen,1.2+row*1.0,row%2?0xd9e9f1:0xc4dce8);
   }
-  box(stand.x-10.0*cosA,stand.z+10.0*sinA,0,1.3,stand.length+6,9.6,0xe9ecec,stand.angle);
-  const moduleLen=(stand.length-8)/8, gap=8;
-  const blocks=[{start:-stand.length/2,end:-stand.length/2+5*moduleLen,count:5},{start:-stand.length/2+5*moduleLen+gap,end:stand.length/2,count:3}];
-  for(const block of blocks) {
-    for(let m=0;m<block.count;m++) {
-      const along=block.start+(m+.5)*moduleLen;
-      const cx=stand.x-3.2*cosA+along*sinA, cz=stand.z+3.2*sinA+along*cosA;
-      box(cx,cz,10.2,15,moduleLen-2.2,.4,0xf4f7f8,stand.angle);
-      box(cx,cz,10.62,15,2.2,.5,0xfafbfb,stand.angle);
+  // 两侧看台后墙与白色膜棚（各 2 组）
+  for(const sign of [-1,1]) {
+    S(-10.0,sign*sideMid,0,1.3,sideLen+4,9.6,0xe9ecec);
+    for(const along of [sign*58.5,sign*81.5]) {
+      S(-3.2,along,10.2,15,20.5,.4,0xf4f7f8);
+      S(-3.2,along,10.62,15,2.2,.5,0xfafbfb);
     }
-    // 顶棚外沿红色横幅（朝跑道一侧）
-    const mid=(block.start+block.end)/2, len=block.end-block.start-4;
-    box(stand.x+7.2*cosA+mid*sinA,stand.z-7.2*sinA+mid*cosA,9.5,.35,len,1.1,0xc9403a,stand.angle);
+    S(7.2,sign*sideMid,9.5,.35,sideLen-5,1.1,0xc9403a);
+    for(const along of [sign*50,sign*70.5,sign*91]) for(const dx of [-9.5,3.8]) {
+      put(round,dx<0?0xbfc6ca:0xe8ebed,stand.x+dx*cosA+along*sinA,5.1,stand.z-dx*sinA+along*cosA,.3,10.2,.3);
+    }
   }
-  for(const along of [-94,-71.5,-49,-26.5,-4,26.5,49,71.5,94]) {
-    for(const dx of [-9.5,3.8]) {
-      const lx=stand.x+dx*cosA+along*sinA, lz=stand.z-dx*sinA+along*cosA;
-      put(round,dx<0?0xbfc6ca:0xe8ebed,lx,5.1,lz,.3,10.2,.3);
+  // 两道可穿行的过道（along = ±43，宽 8）：台阶式通道 + 两侧扶手立柱
+  for(const along of [-43,43]) {
+    for(let row=0;row<8;row++) {
+      const dx=8.6-row*2.4, h=1.2+row*1.0;
+      S(dx,along,0,2.4,7.6,h,0xd2d6d8);
+      for(const edge of [-3.7,3.7]) {
+        put(round,0xdfe3e5,stand.x+dx*cosA+(along+edge)*sinA,h+0.45,stand.z-dx*sinA+(along+edge)*cosA,.16,0.9,.16);
+      }
     }
+  }
+  // 主席台（中间 78 长）：灰白板墙舞台 + 红毯台面 + 背板横幅 + 钢柱与三连膜结构山墙顶
+  const rosHalf=39;
+  S(-0.85,0,0,15.7,rosHalf*2,1.6,0xd7dbde);
+  S(-0.85,0,1.6,15.7,rosHalf*2,.12,0xb23a35);
+  for(const along of [-20,20]) S(7.06,along,0.45,10,.25,1.0,0x3e86b8);
+  S(-8.65,0,1.6,.4,rosHalf*2,3.8,0xbfd7e8);
+  const banner=document.createElement('canvas');
+  banner.width=1024;
+  banner.height=96;
+  const bb=banner.getContext('2d');
+  bb.fillStyle='#c93a33';
+  bb.fillRect(0,0,1024,96);
+  bb.fillStyle='#fff6e8';
+  bb.font='bold 56px "Microsoft YaHei", sans-serif';
+  bb.textAlign='center';
+  bb.textBaseline='middle';
+  bb.fillText('苍南县灵溪中学（三禾高中）',512,50);
+  const bannerMap=new THREE.CanvasTexture(banner);
+  bannerMap.colorSpace=THREE.SRGBColorSpace;
+  const bannerMesh=new THREE.Mesh(new THREE.PlaneGeometry(62,2.4),new THREE.MeshBasicMaterial({map:bannerMap}));
+  bannerMesh.rotation.y=stand.angle+Math.PI/2;
+  bannerMesh.position.set(stand.x-8.35*cosA,4.2,stand.z+8.35*sinA);
+  campus.add(bannerMesh);
+  for(const along of [-39,-13,13,39]) for(const dx of [-9.6,7.4]) {
+    put(round,0x8a949b,stand.x+dx*cosA+along*sinA,4.1,stand.z-dx*sinA+along*cosA,.4,8.2,.4);
+  }
+  for(const dx of [-9.6,7.4]) S(dx,0,8.0,.32,rosHalf*2,.32,0x8a949b);
+  for(const along of [-26,0,26]) {
+    put(gablePrism,0xf2e6cf,stand.x-1.1*cosA+along*sinA,10.3,stand.z+1.1*sinA+along*cosA,18,4.2,13,stand.angle);
+    S(-1.1,along,12.15,18,.32,.3,0x8a949b);
   }
   // 看台与球场/小足球场之间的铺装：排球场—篮球场之间的横向步道 + 看台南端—小足球场之间的步道小广场
   box(840.5,346,0.25,41,8,0.4,0xd6d1c5);
@@ -672,16 +704,22 @@ export function buildCampus(scene) {
     line([x0,z0],[x1,z1],.14,2.2,.14,0xdfe5e8);
     line([x0,z0],[x1,z1],.12,.35,.16,0xdfe5e8);
   }
-  fenceRun(765,349,861,349);
-  fenceRun(765,463,861,463);
-  fenceRun(765,349,765,463);
-  fenceRun(861,349,861,463);
-  // 小球场独立围网（看台西侧）
+  // 按用户蓝线：东北角球场（靠看台那一片）单独加 L 形围栏；外圈大围栏按用户要求删除
+  fenceRun(828,349,828,406);
+  fenceRun(828,406,861,406);
+  // 3 片排球场（无围栏、无停车）：红色台基 + 排球场东侧的灰白石砖铺装
   box(831.5,276,0,21,130,1.2,0x8f3a37);
-  fenceRun(820,210,843,210);
-  fenceRun(820,342,843,342);
-  fenceRun(820,210,820,342);
-  fenceRun(843,210,843,342);
+  box(852.5,276,0.25,19,132,0.4,0xd6d1c5);
+  {
+    const stripTex=stoneMap.clone();
+    stripTex.needsUpdate=true;
+    stripTex.repeat.set(4.75,33);
+    const stripPave=new THREE.Mesh(new THREE.PlaneGeometry(19,132),new THREE.MeshStandardMaterial({map:stripTex,roughness:.92}));
+    stripPave.rotation.x=-Math.PI/2;
+    stripPave.position.set(852.5,0.66,276);
+    stripPave.receiveShadow=true;
+    campus.add(stripPave);
+  }
   // 东南角小足球场台基与围网（随跑道倾角旋转）
   box(875,450,0,22,38,1.2,0x8f3a37,.055);
   {
@@ -738,7 +776,7 @@ export function buildCampus(scene) {
     [[116,315],[385,315]],[[256,181],[255,330],15,4],[[279,182],[279,316],14,4],[[432,357],[432,415],11,4],[[622,317],[799,317],15,4],[[399,174],[800,174],11,7],[[302,166],[376,166]],[[581,357],[632,390],10,5],[[528,421],[659,436],10,7],[[654,364],[659,426],10,7],[[606,347],[654,358],11,5],[[645,475],[856,475],10,6],[[827,170],[831,202],12,5],[[651,247],[743,247],17,5],[[652,273],[744,273],17,5],[[447,245],[482,245],15,4],[[446,274],[482,274],15,4],[[200,166],[250,166]],[[520,209],[520,276]],[[596,212],[595,282]],[[137,183],[235,183]],[[368,119],[403,129]]
   ]) grove(start,end,space,size);
   for(const [geometry,items] of batches) {
-    const mesh=new THREE.InstancedMesh(geometry,new THREE.MeshStandardMaterial({roughness:.94,flatShading:geometry===crown||geometry===cypress}),items.length);
+    const mesh=new THREE.InstancedMesh(geometry,new THREE.MeshStandardMaterial({roughness:.94,flatShading:geometry===crown||geometry===cypress||geometry===gablePrism}),items.length);
     items.forEach(([matrix,color],index)=>{mesh.setMatrixAt(index,matrix);mesh.setColorAt(index,color);});
     mesh.castShadow=mesh.receiveShadow=true;
     campus.add(mesh);
