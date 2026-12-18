@@ -61,9 +61,12 @@ try {
 
   await send('Page.enable');
   await send('Runtime.enable');
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await send('Page.addScriptToEvaluateOnNewDocument', { source: HOOK });
   await send('Page.reload');
   await sleep(4000);
+  await evaluate('document.getElementById("map").click(); true');
+  await sleep(1000);
 
   // 静止时不渲染（按需绘制），这里手动触发一次单帧。
   await evaluate('window.__gpu.calls = 0; window.__gpu.triangles = 0; window.__gpu.instances = 0; document.getElementById("plus").click(); true');

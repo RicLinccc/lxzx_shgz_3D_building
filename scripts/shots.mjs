@@ -34,6 +34,13 @@ const SHOTS = [
   { name: '06-gate', preset: 5 },
   { name: '07-plan', plan: true },
   { name: '08-mobile', preset: 0, viewport: { width: 390, height: 844, deviceScaleFactor: 2, mobile: true } },
+  { name: '09-walk', walk: true },
+  { name: '10-walk-mobile', walk: true, viewport: { width: 390, height: 844, deviceScaleFactor: 2, mobile: true } },
+  { name: '11-lakeside', detail: '湖畔小道' },
+  { name: '12-countryside', preset: 0, zoomOut: 6 },
+  { name: '13-dorm-south', detail: '宿舍南侧' },
+  { name: '14-auditorium', detail: '玉苍报告厅' },
+  { name: '15-dining', detail: '食堂外梯' },
 ];
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -112,6 +119,7 @@ try {
   await client.send('Page.enable');
   await client.send('Runtime.enable');
   await client.send('Log.enable');
+  await client.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await sleep(3000); // 首帧构建 + 阴影烘焙
   const blank = await client.eval('document.getElementById("message").textContent');
   if (blank) throw new Error('场景未就绪：' + blank + (client.logs.length ? '\n' + client.logs.join('\n') : ''));
@@ -119,9 +127,17 @@ try {
   for (const shot of selected) {
     await client.send('Emulation.setDeviceMetricsOverride', shot.viewport ?? DESKTOP);
     await sleep(400);
-    const action = shot.plan ? 'document.getElementById("plan").click()' : `document.querySelectorAll('nav button')[${shot.preset}].click()`;
-    await client.eval(action + '; true');
+    const action = shot.walk ? 'document.getElementById("walk").click()' : shot.plan ? 'document.getElementById("plan").click()' : `document.querySelectorAll('nav button')[${shot.preset}].click()`;
+    if (shot.detail) {
+      await client.eval(`(() => {
+        const menu = document.getElementById('detail');
+        menu.value = Array.from(menu.options).find(option => option.text === ${JSON.stringify(shot.detail)}).value;
+        menu.dispatchEvent(new Event('change'));
+        return true;
+      })()`);
+    } else await client.eval(action + '; true');
     await sleep(900);
+    if (shot.zoomOut) await client.eval(`for(let step=0;step<${shot.zoomOut};step++) document.getElementById('minus').click(); true`);
     const data = await settledScreenshot(client);
     await writeFile(resolve(OUT_DIR, shot.name + '.png'), Buffer.from(data, 'base64'));
     console.log('  ✓ ' + shot.name + '.png');

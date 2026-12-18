@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { buildCampus } from './campus.js';
+import { createDaylight } from './daylight.js';
+import { createWalk } from './walk.js';
 
 const byId = name => document.getElementById(name);
 const message = byId('message');
@@ -12,11 +14,19 @@ const places = [
   ['运动场',955,311,3,405,-.48,.98,'M9 3a7 7 0 0 0-7 7v4a7 7 0 0 0 7 7h6a7 7 0 0 0 7-7v-4a7 7 0 0 0-7-7zM9 7h6a3 3 0 0 1 3 3v4a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3v-4a3 3 0 0 1 3-3Z'],
   ['校门',474,477,20,320,.15,.56,'M2 21h20M4 21V7h16v14M2 7l10-4 10 4M8 21V11h8v10'],
   // 第 9 项为 true 的只生成 3D 标签、不占底栏按钮
-  ['体育馆',727,390,26,260,.42,.72,'M3 20V9l9-5 9 5v11M3 20h18M7 20v-7h10v7M7 16h10',true],
+  ['体育馆',727,390,26,208,-.97,.51,'M3 20V9l9-5 9 5v11M3 20h18M7 20v-7h10v7M7 16h10',true],
   ['篮球场',818,406,2,240,-.12,.86,'M4 4h16v16H4zM4 12h16M12 4v16M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6',true],
   ['升旗广场',1072,302,22,240,.28,.74,'M6 21V4M6 5h11l-2 3.5 2 3.5H6',true],
   ['西门',58,453,8,220,.55,.62,'M4 21V7l8-4 8 4v14M2 21h20M9 21v-6h6v6',true],
-  ['明德楼',460,250,40,330,.28,.72,'M3 21V8l9-5 9 5v13M3 21h18M8 21v-6h8v6',true]
+  ['明德楼',460,250,40,330,.28,.72,'M3 21V8l9-5 9 5v13M3 21h18M8 21v-6h8v6',true],
+  ['教学内院',700,260,4,211,-.08,1.34,'',true],
+  ['走廊与楼梯',700,306,21,112,-.32,.34,'',true],
+  ['宿舍花园',136,388,3,118,.02,1.55,'',true],
+  ['食堂外梯',340,314,13,107,.13,.62,'',true],
+  ['看台雨棚',870,300,12,225,1.24,.73,'',true],
+  ['湖畔小道',640,414,4,355,-1.49,.89,'',true],
+  ['玉苍报告厅',412,403,10,142,1.39,.30,'',true],
+  ['宿舍南侧',245,435,15,443,-.37,.48,'',true]
 ];
 
 function start() {
@@ -31,30 +41,25 @@ function start() {
     message.textContent='图形上下文丢失，正在尝试恢复…';
   });
   renderer.domElement.addEventListener('webglcontextrestored',()=>{
-    // 阴影只烘焙一次，恢复后必须手动重烘，否则整场没有阴影
     renderer.shadowMap.needsUpdate=true;
     message.textContent='';
     render();
   });
   const scene=new THREE.Scene();
-  const camera=new THREE.OrthographicCamera(-600,600,350,-350,1,5000);
+  const orbitRadius=30000;
+  const camera=new THREE.OrthographicCamera(-600,600,350,-350,1,orbitRadius*2);
   camera.position.set(0,1000,1000);
   const controls=new OrbitControls(camera,renderer.domElement);
   controls.screenSpacePanning=false;
   controls.maxPolarAngle=1.36;
+  controls.maxTargetRadius=2000;
   controls.minZoom=.28;
   controls.maxZoom=16;
   controls.rotateSpeed=.65;
   controls.zoomSpeed=1.3;
-  const sun=new THREE.DirectionalLight(0xfff4e0,2.25);
-  sun.position.set(-420,790,330);
-  sun.castShadow=true;
-  Object.assign(sun.shadow.camera,{left:-585,right:585,top:570,bottom:-570,near:50,far:1900});
-  sun.shadow.mapSize.setScalar(Math.min(4096,renderer.capabilities.maxTextureSize,innerWidth<750?2048:4096));
-  sun.shadow.normalBias=.38;
-  sun.shadow.bias=-.00012;
-  scene.add(sun,new THREE.HemisphereLight(0xf7fbff,0xd7dedc,1.85));
-  const bounds=buildCampus(scene);
+  const {bounds,setNight,ground,traffic}=buildCampus(scene);
+  const mist=new THREE.FogExp2(0xd4e5eb,.00165);
+  const sky=createDaylight(scene,renderer,setNight,render,mist);
   // 正交相机横向恒为 1200 单位（left/right=∓600），纵向随窗口比例变化。
   // 按包围盒在相机右/上方向上的投影，算出能完整容纳校园的最大缩放，替代原先按机位手写的视野常数。
   function fitZoom(yaw,pitch,aspect,padding) {
@@ -65,14 +70,65 @@ function start() {
     const projectedHeight=Math.abs(upX)*half.x+Math.abs(upY)*half.y+Math.abs(upZ)*half.z;
     return Math.min(600/(projectedWidth*padding),600/(aspect*projectedHeight*padding));
   }
-  const shadow=new THREE.Mesh(new THREE.PlaneGeometry(1800,1400),new THREE.ShadowMaterial({opacity:.14}));
-  shadow.rotation.x=-Math.PI/2;
-  shadow.position.y=-23;
-  shadow.receiveShadow=true;
-  scene.add(shadow);
+  const aerialMist=new THREE.Fog(0xd4e5eb,orbitRadius+310,orbitRadius+1850);
+  aerialMist.color=mist.color;
   const nav=document.querySelector('nav');
+  const details=byId('detail');
+  for(const index of [11,12,13,18,17,14,6,16,15]) details.add(new Option(places[index][0],String(index)));
+  details.onchange=()=>focus(Number(details.value));
   const needle=byId('compass').querySelector('svg');
-  let selected=0, overhead=false, animation=0, frame=0;
+  let selected=0, overhead=false, animation=0, frame=0, manual=false;
+  let walking=true,opening=true,started=0,previous=0,lastTraffic=0,elapsed=0;
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+  const walk=createWalk(renderer.domElement,ground,()=>focus(0),render);
+  const intro=byId('intro');
+  function mode(enabled) {
+    walking=enabled;
+    walk.enable(enabled&&!opening);
+    controls.enabled=!enabled;
+    scene.fog=enabled?mist:aerialMist;
+    document.body.classList.toggle('walking',enabled);
+    document.body.classList.remove('show-time');
+    byId('walkTime').setAttribute('aria-expanded','false');
+    render();
+  }
+  function finishIntro() {
+    if(!opening) return;
+    opening=false;
+    document.body.classList.remove('opening');
+    intro.hidden=true;
+    walk.home();walk.enable(true);
+    render();
+  }
+  byId('skip').onclick=finishIntro;
+  byId('map').onclick=()=>focus(0);
+  byId('walk').onclick=()=>{stop();mode(true);walk.home();};
+  byId('returnGate').onclick=walk.home;
+  byId('walkTime').onclick=()=>{
+    const expanded=document.body.classList.toggle('show-time');
+    byId('walkTime').setAttribute('aria-expanded',expanded);
+  };
+  addEventListener('keydown',event=>{
+    if(opening&&['Escape','Space','Enter'].includes(event.code)) {event.preventDefault();finishIntro();}
+  });
+  function tick(time) {
+    const delta=previous?Math.min(.1,(time-previous)/1000):0;
+    previous=time;
+    if(opening&&started) {
+      const progress=Math.min(1,(time-started)/3500);
+      walk.camera.position.z=244+10*(1-progress)**2;
+      if(progress>=1||reduce.matches) finishIntro();
+      render();
+    }
+    if(walk.tick(delta)) render();
+    if(!reduce.matches) {
+      elapsed+=delta;
+      if(time-lastTraffic>=(walking?32:85)) {
+        traffic.update(elapsed);lastTraffic=time;render();
+      }
+    }
+    requestAnimationFrame(tick);
+  }
   const markers=places.map((place,index)=>{
     const [name,left,depth,height]=place;
     const button=document.createElement('button');
@@ -80,7 +136,7 @@ function start() {
     button.dataset.index=String(index);
     button.onclick=()=>focus(index);
     if(!place[8]) nav.append(button);
-    if(!index) return null;
+    if(!index||index>=11) return null;
     const marker=document.createElement('button');
     marker.className='marker';
     marker.textContent=name;
@@ -90,19 +146,27 @@ function start() {
   });
   function draw() {
     frame=0;
-    renderer.render(scene,camera);
+    sky.orient(walking?walk.camera:null);
+    renderer.render(scene,walking?walk.camera:camera);
+    if(opening&&!started) {
+      started=performance.now();
+      intro.classList.add('ready');
+      message.textContent='';
+    }
+    if(walking) return;
     needle.style.transform=`rotate(${controls.getAzimuthalAngle()}rad)`;
     const visible=[];
     const order=[selected,...places.map((_,index)=>index).filter(index=>index&&index!==selected)];
     for(const index of order) {
-      if(!index) continue;
+      if(!markers[index]) continue;
       const {marker,point}=markers[index];
       const coords=point.clone().project(camera);
       const left=(coords.x+1)*innerWidth/2, top=(1-coords.y)*innerHeight/2;
       // 先显示再量真实尺寸，避免固定像素阈值在窄屏上把标签大面积误判为重叠
       marker.hidden=false;
       const width=marker.offsetWidth, height=marker.offsetHeight;
-      const hidden=left<48||left>innerWidth-100||top<110||top>innerHeight-92
+      const hidden=selected>=11||index===selected||left<48||left>innerWidth-80||top<126||top>innerHeight-92
+        ||(left<356&&top<230)||(left>innerWidth-226&&top<198)
         ||visible.some(([x,y,w,h])=>Math.abs(left-x)<(width+w)/2+8&&Math.abs(top-y)<(height+h)/2+12);
       marker.hidden=hidden;
       if(!hidden) {
@@ -114,14 +178,17 @@ function start() {
   function render() {if(!frame) frame=requestAnimationFrame(draw);}
   function stop() {cancelAnimationFrame(animation);animation=0;}
   controls.addEventListener('change',render);
-  controls.addEventListener('start',stop);
+  controls.addEventListener('start',()=>{manual=true;stop();});
   controls.addEventListener('end',()=>{
     overhead=controls.getPolarAngle()<.015;
     byId('plan').setAttribute('aria-pressed',overhead);
   });
   function focus(index,flat=false,instant=false) {
     stop();
+    if(walking) {finishIntro();mode(false);instant=true;}
+    manual=false;
     selected=index;
+    details.value=index>=11||index===6?String(index):'';
     overhead=flat;
     byId('plan').setAttribute('aria-pressed',flat);
     Array.from(nav.children).forEach(button=>{
@@ -129,14 +196,22 @@ function start() {
       button.classList.toggle('active',active);
       button.setAttribute('aria-pressed',active);
     });
-    const [,left,depth,,width,azimuth,elevation]=places[index];
-    const target=new THREE.Vector3(left-564,index?14:10,depth-290);
+    const [,left,depth,level,width,azimuth,elevation]=places[index];
+    const target=new THREE.Vector3(left-564,index>=11?level:index?14:10,depth-290);
     const aspect=innerWidth/innerHeight;
-    const portrait=aspect<.93;
+    const portrait=aspect<.72;
     // 竖屏时让校园长轴竖直排布，避免斜放后上下留出大片空白
     const yaw=flat?0:portrait&&!index?-Math.PI/2:azimuth;
     const pitch=flat?.0001:Math.PI/2-elevation;
-    const zoom=index?Math.min(14,1200/Math.max(width,aspect*width*.78)):fitZoom(yaw,pitch,aspect,flat?1.12:1.06);
+    const compact=innerWidth<=760;
+    const topSpace=Math.min(innerHeight*.34,compact?221:innerHeight*.155);
+    const bottomSpace=Math.min(innerHeight*.15,compact?88:76);
+    const available=innerHeight-topSpace-bottomSpace;
+    const zoom=index?Math.min(14,1200/Math.max(width,aspect*width*.78)):fitZoom(yaw,pitch,innerWidth/available,flat?1.12:1.06);
+    if(!index) {
+      const offset=(topSpace-bottomSpace)*600/(innerWidth*zoom);
+      target.addScaledVector(new THREE.Vector3(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch)),offset);
+    }
     const begin=performance.now();
     const initial=controls.target.clone(),angle=controls.getAzimuthalAngle(),polar=controls.getPolarAngle(),initialZoom=camera.zoom;
     const delta=Math.atan2(Math.sin(yaw-angle),Math.cos(yaw-angle));
@@ -144,7 +219,7 @@ function start() {
       const progress=instant||matchMedia('(prefers-reduced-motion: reduce)').matches?1:Math.min(1,(time-begin)/790);
       const ease=progress*progress*(3-2*progress);
       controls.target.lerpVectors(initial,target,ease);
-      camera.position.setFromSphericalCoords(1540,polar+(pitch-polar)*ease,angle+delta*ease).add(controls.target);
+      camera.position.setFromSphericalCoords(orbitRadius,polar+(pitch-polar)*ease,angle+delta*ease).add(controls.target);
       camera.zoom=initialZoom*(zoom/initialZoom)**ease;
       camera.updateProjectionMatrix();
       controls.update();
@@ -153,14 +228,16 @@ function start() {
     }
     animate(begin);
   }
-  let ready=false;
   function resize() {
     const oldTop=camera.top;
     renderer.setPixelRatio(Math.min(devicePixelRatio,2));
     renderer.setSize(innerWidth,innerHeight);
     camera.top=600*innerHeight/innerWidth;
     camera.bottom=-camera.top;
-    if(!ready) { ready=true; focus(selected,overhead,true); return; }
+    walk.resize();
+    sky.refresh();
+    if(walking) return;
+    if(!manual) { focus(selected,overhead,true); return; }
     // 窗口变化只换算缩放以保持纵向可见范围，不重置 target/方位角——用户摆好的视角不能被拉回机位默认值
     camera.zoom*=camera.top/oldTop;
     camera.updateProjectionMatrix();
@@ -173,20 +250,26 @@ function start() {
   };
   byId('plan').onclick=()=>focus(0,!overhead);
   byId('compass').onclick=()=>focus(0);
-  renderer.domElement.ondblclick=()=>focus(0);
+  renderer.domElement.ondblclick=()=>{if(!walking) focus(0);};
   byId('full').hidden=!document.fullscreenEnabled;
   byId('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
   document.addEventListener('fullscreenchange',()=>byId('full').setAttribute('aria-pressed',!!document.fullscreenElement));
   for(const [name,factor] of [['plus',1.3],['minus',1/1.3]]) byId(name).onclick=()=>{
+    manual=true;
     stop();
     camera.zoom=THREE.MathUtils.clamp(camera.zoom*factor,controls.minZoom,controls.maxZoom);
     camera.updateProjectionMatrix();
     render();
   };
+  mode(true);
   resize();
-  message.textContent='';
+  requestAnimationFrame(tick);
 }
-try {start();} catch(error) {
-  message.innerText='三维场景加载失败，请使用支持 WebGL 2 的浏览器并启用硬件加速。';
-  console.error(error);
-}
+requestAnimationFrame(()=>requestAnimationFrame(()=>{
+  try {start();} catch(error) {
+    byId('intro').hidden=true;
+    document.body.classList.remove('opening');
+    message.innerText='三维场景加载失败，请使用支持 WebGL 2 的浏览器并启用硬件加速。';
+    console.error(error);
+  }
+}));

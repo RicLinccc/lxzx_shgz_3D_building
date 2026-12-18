@@ -1,0 +1,137 @@
+﻿[285,231] 旧 · D 应 用
+[8,422] B
+[30,88] 此 电 垴
+[1515,1357] 驴 0 0
+[236,89] Legion one
+[366,88] 格 式 工 厂
+[481,87] 百 度 网 是
+[473,239] 编 辑
+[588,89] Moon t
+[614,197] P D F
+[696,89] huigu-
+[729,197] P D F
+[767,93] 《 S
+[813,88] Kali InLl)03
+[931,89] Hui-Gu-A..
+[1038,88] 亻 、 电 眍 吕 家
+[1040,112] 研 究 0
+[1163,89] debug:log
+[1272,89] 6
+[1472,84] lsx 244 》 ℃ 》 2 ．
+[1620,88] linux 大 作 业 -
+[1649,197] P D F
+[1960,85] 加 一 1 1 一 0 “ ． 目 简 介 与 完 网 安 实 验
+[2321,88] A 丨 的 变 化
+[299,308] Win7 共 享 文 件 夹 权 限 配 置 与 验 证 PTC 模 式
+[14,336] 入 绘 图 十 布 局 引
+[47,422] I U
+[52,733] 讠 果 ． 骂 ． ：
+[300,358] 对 话
+[186,462] Aa
+[159,738] CK3J65B.()
+[52,779] 班 级 ： 24
+[108,868] ： \CsersNallen)net user №
+[112,881] 码 不 满 足 密 玛 策 略 的 要 求 。
+[112,908] 键 入 NET HELPMSG 2245
+[108,951] ： wsers\allen 〉 net user №
+[112,963] 令 成 功 完 成 。
+[108,1006] ： wsers\allen 〉 net user
+[112,1018] 令 成 功 完 成 ．
+[108,1061] ： wsers\allen 〉
+[106,1161] 0 fi leshare 的 权 限
+[115,1187] 共 享 权 限 《
+[124,1212] 组 或 用 户 名 （ G ） ．
+[130,1249] 《 allen (WIN7\a11en
+[130,1265] 《 hr 吓 7\hr ）
+[142,1283] calwu ]
+[18,1330] 102 / 1578 个 字
+[386,358] 轨 迹 统 计
+[430,393] 「 ll start Dy 丨 nspectlng tne desktop envlronment and tne Vlrtual macnl nes avallc
+[465,444] 正 在 运 行 命 令 · Capture full screen
+[431,520] 。 工 具 调 用 × 4 。 Captu re VM console region from screen and OCR
+[465,565] 思 考 。 The | ive screen (reg ion capture) shows the Win7 desktop with Explorer at D: 巛
+[465,610] 工 具 调 用 × 6 。 DoubIe-cIick public folder via PostMessage
+[465,655] 思 考 。 NO change: PostMessage mouse alSO ignored. SO VMware M KS ignores synthl
+[431,700] 。 工 具 调 用 × 5 。 Send Win+R via Sendlnput and OCR result
+[465,745] 思 考 。 [ushort] isn't a PowerSheII type accelerator (it's [uint16]). Fix to [uint16]. Also 》
+[465,790] 工 具 调 用 × 6 。 Send Win+R via SendInput and check
+[465,835] 思 考 。 Still no Ru n dialog! Hmm. Maybe the VMware window lost foreground ()e dic
+[431,880] 。 工 具 调 用 × 2 。 Focus VMware then send Win+R
+[433,921] 凹 上 下 文 注 入 。 time-context
+[465,970] 思 考 。 FG_BEFORE=10556202 。 一 that's the DSH browser window (Chrome WidgetWi
+[465,1015] 讠 云 彳 亍 命 令 ' 。 Check current screen state via OCR
+[462,1080] 深 度 求 索 中 ， 用 时 9 分 57 秒
+[426,1162] 发 消 息 或 创 建 任 务 ， / 调 用 指 令 ， @ 文 件 或 对 话
+[1260,251] 芭 》 Windows 7 x64 _ VMware Workstation
+[1270,294] 文 件 （ F 〕 编 辑 （ E 〕 查 看 (V) 虚 拟 相 ， （ M 〕 选 项 卡 (T) 帮 助 （ H 〕 旧 口
+[1297,351] 主 页 × [fii kali-linux-2026. l-vmware-am... × [ Windows Server 20 四 × [
+[1981,356] Windows / x6
+[1452,410] “ 本 地 磁 盘
+[1576,441] 计 算 机 本 地 磁 盘 (D:)
+[2159,351] [fii CentOS 7 位 ×
+[2242,443] 搜 索 本 地 磁 盘 (D:)
+[1290,467] allen
+[1286,616] 计 算 机
+[1296,768] 网 络
+[1287,920] 回 收 站
+[1373,466] subl ime
+[1472,485] 组 织
+[1392,591] 0
+[1565,484] 包 含 到 库 中
+[1714,484] 共 享
+[1808,484] 新 建 文 件 夹
+[1508,532] 收 藏 夹
+[1518,561] 下 载
+[1746,570] phpStudy
+[1746,603] public
+[2142,526] 修 改 日 期
+[2142,569] 20205 ／ 18 19:49
+[2142,602] 2025 ／ 12 / 18 1 七 1 雲
+[1394,619] Firef
+[1392,743] 0
+[1372,770] phpStud
+[1518,619] 最 近 访 问 的 位 置
+[1489,650] 。 0 0neDrive
+[1488,734] 思 枧 频
+[1488,764] ． 9 图 片
+[1518,793] 文 档
+[1480,880] ` 计 算 机
+[1392,895] 0
+[1390,922] Bandiz
+[1569,1046] 2 个 对 象
+[503,1239] ． 完 全 权 限
+[1285,1216] 开 始
+[1223,1242] dee
+[1255,1264] 要 将 输 入 定 向 到 该 虚 拟 忄 几 ， 在 虚 拟 忄 几 内 部 单 击 或 按 CtrI +GO
+[1061,1298] 缓 存 命 中 99 ％ 0 39 ％
+[1516,1463] Desktop
+[2004,1293] rae
+[672,1300] @ 2 轮 55 步
+[798,1301] · 222 tok/s
+[963,1301] 2 ． 6M tok 。
+[7,1437] 、 $ 482022 “
+[5,1461] 计 篡 机 科 学 ．
+[132,1439] Tunnelde
+[1861,1463] 202S3 ． 1
+[2103,1293] rae
+[2075,1463] Studio Code
+[2211,1463] Re olve
+[2337,526] 类 型
+[2337,568] 文 件 夹
+[2337,601] 文 件 夹
+[2369,1293] CO
+[2329,1313] Studio
+[2306,1463] Command...
+[2422,88] 肉 丝 2 小 车 地
+[2422,415] 0
+[2542,1209] 1 雲
+[2519,1232] 2025 /
+[2466,1293] ware
+[2424,1313] Workstati.
+[2442,1439] GitHub
+[2438,1463] Desktop
+[2468,1545] 14 ： 34 ： 50
+[876,1546] 0 0 到 O ． 0 ． @ 0
+[2140,1552] 中 @
+[2314,1552] 〕 幽 100 ％
+[2441,1569] 2026 ／ 12 / 1 8

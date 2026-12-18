@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>灵溪中学 · 三禾高中 | 3D 校园</title>
+<title>灵溪中学 · 三禾高中 | 3D 校园 V2.7</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 52% 40%,#f4f8f7,#dce9ee 85%);color:#173948;font:14px 'Microsoft YaHei','PingFang SC',sans-serif;overflow:hidden;user-select:none}button{color:inherit;font:inherit;background:none;border:0;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background .18s,color .18s}button:hover{background:#e5f2f2}button:active{transform:scale(.96)}button:focus-visible{outline:3px solid #35adad}svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}#view,canvas,#labels{position:fixed;inset:0;width:100%;height:100%;display:block}canvas{touch-action:none;cursor:grab}canvas:active{cursor:grabbing}#labels{pointer-events:none}header{position:fixed;top:30px;left:34px;display:flex;gap:15px;align-items:center;pointer-events:none}.logo{width:51px;height:51px;background:#106c70;border-radius:16px;color:white;display:grid;place-items:center;box-shadow:0 5px 14px #12566122}.logo svg{width:35px;height:35px;stroke-width:1.35}h1{font-size:23px;letter-spacing:1.4px;margin:0;font-weight:750}h1 small{font-size:16px;font-weight:500;letter-spacing:1px}header p{font:bold 10px Arial,sans-serif;letter-spacing:2.65px;margin:6px 0 0;color:#476876}.panel{background:#ffffffed;box-shadow:0 6px 22px #244f6014,0 1px 4px #244f600c;border:1px solid #fff;border-radius:16px;display:flex;padding:5px;gap:3px}.tools{position:fixed;right:32px;top:30px}.panel button{height:40px;min-width:40px;border-radius:11px;gap:7px}.tools button{padding:0 12px;font-size:13px}.tools button[aria-pressed=true]{color:#066f70;background:#def0ec}.rail{position:fixed;right:32px;bottom:34px;flex-direction:column}.rail button+button{border-top:1px solid #e6eef0;border-radius:0}.rail button:hover{border-radius:10px}.rail #compass{height:49px;position:relative}.rail #compass svg{width:32px;height:32px;stroke:none}nav{position:fixed;left:50%;transform:translateX(-50%);bottom:34px;white-space:nowrap}nav.panel{padding:7px;gap:4px;border-radius:20px}nav.panel button{height:46px;padding:0 19px;font-weight:600;border-radius:14px}nav button.active{color:white;background:#106e70;box-shadow:0 3px 9px #106e7030}.marker{position:absolute;left:0;top:0;white-space:nowrap;pointer-events:auto;padding:7px 12px;color:#193c46;background:#fffffff5;box-shadow:0 3px 12px #13364133;border:1px solid white;border-radius:9px;font-size:13px;font-weight:600;will-change:transform}.marker:after,.marker:before{content:'';position:absolute;top:100%;left:50%;background:white;width:2px;height:20px;margin-left:-1px;box-shadow:0 1px 3px #1235}.marker:before{top:calc(100% + 16px);width:7px;height:7px;border:2px solid white;margin-left:-5.5px;border-radius:50%;background:#118a83;z-index:1}.marker:hover{background:#116e70;color:white}.hint{position:fixed;left:34px;bottom:39px;color:#506f7b;font-size:12px;display:flex;gap:8px;align-items:center;line-height:1.8;pointer-events:none}.hint svg{height:25px;width:23px}#message{position:absolute;top:48%;width:100%;text-align:center;line-height:2;pointer-events:none}#message:empty{display:none}[hidden]{display:none!important}
 @media(max-width:1100px){.hint{display:none}nav.panel button{padding:0 13px}.rail{right:18px;bottom:100px}.tools{right:18px;top:18px}header{left:18px;top:18px}}
@@ -12,8 +12,54 @@
 @media(max-height:510px){nav.panel{bottom:7px;width:max-content;gap:0;padding:4px}nav.panel button{flex-direction:row;font-size:12px;height:34px;padding:0 10px}header,.tools{top:9px}.rail{right:10px;bottom:9px}.rail button{height:32px}.hint{display:none}.marker{font-size:11px;padding:4px 8px}}
 </style>
 <style>html,body{height:100%}body{background:radial-gradient(ellipse at 50% 40%,#f8fbfc,#dce9ee 92%)}</style>
+<style>
+#sky{pointer-events:none}.night header,.night .hint,.night header p,.night #message{color:#eef6ff}.night .logo{background:#227f86}.night .marker{background:#16354be8;border-color:#b1e3f04a;color:#f1faff}.night .panel{background:#122a43eb;color:#e5f1fe;border-color:#c0d5ff35}.night button:hover,.night .tools [aria-pressed=true]{background:#305572;color:#fff}.night nav .active{background:#108a8d}.night .rail button+button{border-color:#547792}.night select{color-scheme:dark}
+.clock{position:fixed;top:99px;left:34px;display:grid;grid-template-columns:34px 1fr auto;gap:0 10px;align-items:center;padding:11px 15px 7px;width:259px;background:#ffffffdb;backdrop-filter:blur(14px)}
+.clock #cycle{border-radius:50%;background:#0e7378;color:white;min-width:32px;width:32px;height:32px}.clock #cycle svg{fill:currentColor;stroke:none;width:17px}.clock #cycle[aria-pressed=true] .play,.clock #cycle[aria-pressed=false] .pause{display:none}.clock output{font:600 23px/1.2 'Segoe UI',sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.7px}.clock #period{font-size:12px;font-weight:600;letter-spacing:1px;opacity:.8}
+#time{grid-column:1/-1;width:100%;height:24px;margin:4px 0 0;cursor:pointer;appearance:none;background:transparent;accent-color:#116d70}
+#time::-webkit-slider-runnable-track{height:6px;border-radius:6px;background:linear-gradient(90deg,#384a78,#746fa0 17%,#ffac63 25%,#ffdb81 35%,#7ecce8 50%,#ffcd77 66%,#eb8c66 75%,#675b91 84%,#263d70)}
+#time::-webkit-slider-thumb{appearance:none;height:15px;width:15px;background:#18747a;border:3px solid white;border-radius:50%;box-shadow:0 1px 4px #0a2d517a;margin-top:-4.5px}
+#time::-moz-range-track{height:6px;border-radius:6px;background:linear-gradient(90deg,#384a78,#ffac63,#7ecce8,#eb8c66,#263d70)}
+.ticks{grid-column:1/-1;display:flex;justify-content:space-between}.clock .ticks button{font:600 11px 'Segoe UI',sans-serif;min-width:18px;height:20px;padding:0;opacity:.8}.clock .ticks button:hover{color:#00878c}
+.night .clock .ticks button:hover{color:#fff}header{text-shadow:0 1px 5px #ffffffd9}.night header{text-shadow:0 1px 5px #07132d}
+.hint{color:#244657;background:#ffffffc9;padding:7px 12px;border-radius:13px}.night .hint{background:#102538d9}
+.detail{position:fixed;right:32px;top:94px;padding:0 10px;gap:6px;align-items:center;border-radius:13px}.detail svg{width:17px}.detail select{font:inherit;color:inherit;cursor:pointer;background:transparent;border:none;height:37px}.detail option{color:#16394d;background:white}
+@media(max-width:1100px){.clock{left:18px;top:84px;width:236px}.detail{right:18px;top:80px}}
+@media(max-width:760px){.clock{left:15px;top:69px;width:calc(100% - 166px);max-width:265px;grid-template-columns:27px auto 1fr;gap:0 6px;padding:7px 11px 2px}.clock output{font-size:17px}.clock #period{text-align:right;font-size:11px}.clock #cycle{min-width:25px;width:25px;height:25px}.detail{top:69px;right:17px;font-size:12px}.detail select{height:34px}#time{margin:0;height:21px}.clock .ticks button{height:17px;font-size:10px}}
+@media(max-height:540px){.clock{top:64px;left:12px;width:205px;padding:5px 12px 2px}.clock #cycle{height:24px;width:24px;min-width:24px}.clock output{font-size:17px}.detail{right:12px;top:62px}.clock .ticks{display:none}.clock #time{margin:0}.rail{bottom:60px}}
+</style>
+<style>
+#intro{position:fixed;inset:0;z-index:10;display:grid;place-items:center;background:radial-gradient(ellipse at 55% 36%,#27424d,#07131f 79%);color:#fff6da;isolation:isolate;overflow:hidden}
+#intro.ready{background:radial-gradient(ellipse at 52% 43%,#10213368,#081522d9 90%),linear-gradient(155deg,#12384488,#51392344);animation:reveal 3.45s both}
+#intro:before,#intro:after{content:'';position:absolute;width:100%;height:10%;background:#040a10;left:0}#intro:before{top:0}#intro:after{bottom:0}
+.film-title{text-align:center;text-shadow:0 4px 30px #0009;animation:arrive 1.35s ease-out both}
+.film-title strong{display:block;font:500 clamp(40px,7.4vw,105px)/1.5 'STSong','SimSun',serif;letter-spacing:.32em;padding-left:.32em}
+.film-title small,.film-title span{display:flex;justify-content:center;align-items:center;gap:18px;font:500 clamp(9px,1vw,14px) Georgia,serif;letter-spacing:.42em;padding-left:.42em;color:#ffdda2}
+.film-title small:before,.film-title small:after{content:'';width:clamp(25px,5vw,85px);height:1px;background:#ffe6ae8f}
+.film-title span{margin-top:12px;font-size:15px}.loader{position:absolute;bottom:15%;text-align:center;letter-spacing:.28em;font-size:11px;color:#fff8e5}.loader i{display:block;width:190px;height:2px;background:#fff3;margin:14px auto 0;overflow:hidden}.loader i:after{content:'';display:block;height:100%;background:#ffda93;transform-origin:left;animation:loading 1.6s both}.ready .loader i:after{animation:finish 2.6s ease-out both}
+#skip{position:absolute;bottom:3.2%;right:4%;z-index:2;color:#ffffffca;font-size:12px;gap:9px;padding:6px 12px;border-radius:20px}#skip:hover{background:#fff2}#skip svg{width:15px}
+@keyframes arrive{from{opacity:0;transform:scale(1.07);filter:blur(8px)}}@keyframes loading{from{transform:scaleX(.03)}to{transform:scaleX(.62)}}@keyframes finish{from{transform:scaleX(.62)}to{transform:scaleX(1)}}@keyframes reveal{0%{background-color:#0b1925}65%{opacity:1}100%{opacity:0}}
+.opening>:not(#intro,#sky,#view){visibility:hidden}.walking :is(header,.tools,.detail,.rail,.hint,nav,#labels,#walk),.walking:not(.show-time) .clock,body:not(.walking) .walk-ui{display:none}
+#walk{position:fixed;right:32px;top:144px;background:#106d70;color:white;gap:8px;height:40px;border-radius:14px;padding:0 17px;font-weight:600;box-shadow:0 3px 13px #16383b28}#walk:hover{background:#12585c}
+.walk-ui{position:fixed;inset:0;pointer-events:none;color:white;background:linear-gradient(#0c22343d,transparent 19%,transparent 75%,#07182752)}
+.walk-ui button,#stick{pointer-events:auto;touch-action:none}.walk-ui button,.walk-guide,#stick{background:#102b3ed9;border:1px solid #ffffff42;backdrop-filter:blur(15px);box-shadow:0 4px 14px #081f3220;border-radius:24px}
+.walk-ui button{height:44px;padding:0 17px;gap:8px;font-weight:600}.walk-ui button:hover{background:#214956}.walk-ui svg{width:18px}.walk-top{position:absolute;left:30px;right:30px;top:26px;display:flex;align-items:center;gap:10px}
+.walk-ui #map{margin-left:auto;background:#f4faf9ee;color:#17404a}.walk-ui #map:hover{background:white}.walk-ui #walkTime{font-variant-numeric:tabular-nums}.walk-ui #walkTime svg{color:#ffd383}.walk-ui #returnGate{padding:0;width:44px}
+.walk-guide{position:absolute;bottom:30px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:17px;font-size:13px;white-space:nowrap;padding:11px 21px}.walk-guide b{font-weight:600;letter-spacing:1px;color:#ffdfa6}.walk-guide i{font-style:normal;display:none}
+#stick{display:none;position:absolute;left:30px;bottom:40px;width:108px;height:108px;border-radius:50%;place-items:center;background:#14334144;backdrop-filter:blur(3px);border:2px solid #ffffff91}#stick span{width:42px;height:42px;border-radius:50%;background:#ffffffda;box-shadow:0 2px 14px #1234}
+@media(max-width:1100px){#walk{top:128px;right:18px}}
+@media(pointer:coarse),(max-width:760px){#stick{display:grid}.walk-guide{bottom:42px;left:auto;right:20px;transform:none;font-size:12px;padding:10px 14px}.walk-guide span{display:none}.walk-guide i{display:block}.walk-top{left:14px;right:14px;top:15px;gap:6px}.walk-ui button{font-size:13px;height:39px;padding:0 12px}.walk-ui #returnGate{width:39px}#walk{top:112px;right:17px;height:35px;font-size:12px;padding:0 15px}}
+@media(max-height:540px){#walk{top:108px;right:12px}#stick{bottom:14px;left:15px;width:92px;height:92px}.loader{bottom:13%}.loader i{margin-top:5px}#skip{bottom:0}}
+@media(prefers-reduced-motion:reduce){#intro *{animation:none!important}}
+</style>
 </head>
-<body>
+<body class="opening walking">
+<section id="intro" aria-label="校园开场">
+  <div class="film-title"><small>LINGXI HIGH SCHOOL</small><strong>灵溪中学</strong><span>三禾高中</span></div>
+  <div class="loader">正在载入校园<i></i></div>
+  <button id="skip">跳过片头<svg viewBox="0 0 24 24"><path d="M4 5l12 7-12 7zM20 5v14"/></svg></button>
+</section>
+<canvas id="sky" aria-hidden="true"></canvas>
 <main id="view" aria-label="灵溪中学三维沙盘"></main>
 <div id="labels"></div>
 <header><div class="logo"><svg viewBox="0 0 32 32"><path d="M3 25V10l9 4v13L3 23m26 2V10l-9 4v13l9-4M6 8l10-5 10 5-10 5zM16 13v15M6 15l3 1.5M6 19l3 1.5M26 15l-3 1.5M26 19l-3 1.5"/></svg></div><div><h1>灵溪中学 <small>· 三禾高中</small></h1><p>LINGXI HIGH SCHOOL</p></div></header>
@@ -22,6 +68,13 @@
 <button id="plan" title="切换俯视图" aria-label="俯视图" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg><span>俯视</span></button>
 <button id="full" title="切换全屏" aria-label="切换全屏"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6M3 15v6h6m6 0h6v-6M21 3v6"/></svg></button>
 </aside>
+<section class="panel clock" aria-label="时辰控制">
+<button id="cycle" title="播放一天" aria-label="播放一天" aria-pressed="false"><svg viewBox="0 0 24 24"><path class="play" d="M6 3l15 9L6 21z"/><path class="pause" d="M5 4h5v16H5zM14 4h5v16h-5z"/></svg></button>
+<output id="readout" for="time">15:00</output><span id="period">午后</span>
+<input id="time" aria-label="校园时间" type="range" min="0" max="1440" step="1" value="900">
+<div class="ticks"><button data-hour="0">00</button><button data-hour="6">06</button><button data-hour="12">12</button><button data-hour="18">18</button><button data-hour="24">24</button></div>
+</section>
+<label class="panel detail"><svg viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5"/><circle cx="12" cy="12" r="4"/></svg><select id="detail" aria-label="建筑近景"><option value="">建筑近景</option></select></label>
 <nav class="panel" aria-label="校园视角"></nav>
 <aside class="panel rail" aria-label="镜头控制">
 <button id="compass" title="恢复初始视角" aria-label="恢复初始视角"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" stroke="#d9e6e8"/><path fill="#e46f55" d="M18 4 24 20 18 17 12 20Z"/><path fill="#7a99a4" d="M18 32 24 20 18 22 12 20Z"/></svg></button>
@@ -29,6 +82,16 @@
 <button id="minus" title="缩小" aria-label="缩小"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
 </aside>
 <div class="hint"><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/></svg>左键旋转 · 右键平移<br>滚轮缩放 · 双击复位</div>
+<button id="walk"><svg viewBox="0 0 24 24"><circle cx="14" cy="4" r="2"/><path d="M6 13l2-4 5-2 3 5 4 1M13 7l-2 8 5 3 1 4M11 15l-3 6H4"/></svg>第一人称</button>
+<div class="walk-ui">
+  <div class="walk-top">
+    <button id="walkTime" aria-label="调节校园时间" aria-expanded="false" aria-controls="time"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg><span id="walkReadout">15:00</span></button>
+    <button id="returnGate" title="回到校门前" aria-label="回到校门前"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v11h5v-7h4v7h5V10"/></svg></button>
+    <button id="map"><svg viewBox="0 0 24 24"><path d="m3 7 9-4 9 4-9 5zM3 12l9 5 9-5M3 17l9 5 9-5"/></svg>校园总览</button>
+  </div>
+  <div id="stick" aria-label="移动摇杆"><span></span></div>
+  <div class="walk-guide"><span><b>W A S D</b>　移动</span><span><b>Shift</b>　快走</span><span>拖动看四周</span><i>摇杆移动 · 滑动环视</i></div>
+</div>
 <div id="message" role="status">正在加载校园…</div>
 <!--bundle-->
 </body>
