@@ -60,6 +60,7 @@ class Cdp {
       if (message.id && this.#pending.has(message.id)) { this.#pending.get(message.id)(message); this.#pending.delete(message.id); }
       else if (message.method === 'Runtime.exceptionThrown') this.logs.push('EXCEPTION ' + (message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text));
       else if (message.method === 'Log.entryAdded' && message.params.entry.level === 'error') this.logs.push('ERROR ' + message.params.entry.text);
+      else if (message.method === 'Runtime.consoleAPICalled') this.logs.push('CONSOLE ' + message.params.args.map(a => a.value ?? a.description ?? '').join(' '));
     };
   }
   static async open(url) {
@@ -113,7 +114,7 @@ try {
   await client.send('Log.enable');
   await sleep(3000); // 首帧构建 + 阴影烘焙
   const blank = await client.eval('document.getElementById("message").textContent');
-  if (blank) throw new Error('场景未就绪：' + blank);
+  if (blank) throw new Error('场景未就绪：' + blank + (client.logs.length ? '\n' + client.logs.join('\n') : ''));
 
   for (const shot of selected) {
     await client.send('Emulation.setDeviceMetricsOverride', shot.viewport ?? DESKTOP);

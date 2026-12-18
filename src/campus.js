@@ -109,6 +109,8 @@ export function buildCampus(scene) {
   const round = new THREE.CylinderGeometry(1, 1, 1, 16);
   const foliage=[0x55965c,0x79af54,0x4e986c,0x9fc85f,0x69ad65,0x478a59];
   const batches = new Map();
+  // 河道多边形在文件后半段才生成；前半段的楼基绿化先按「不在水面」处理。
+  let riverEdges = null;
   const dummy = new THREE.Object3D();
   let seed = 3524;
   function random() {
@@ -242,8 +244,43 @@ export function buildCampus(scene) {
     for(const dx of [-11,11]) for(const dz of [-3.8,3.8]) put(round,0xc9cfd3,left+12+dx,2.35,462+dz,.22,4.7,.22);
   }
   const cream=0xfff3d9, white=0xfffcf2, accent=0xc06b50, glass=0x48647a;
+  // 屋顶空调机组：机体 + 顶面风机护罩
+  function acUnit(left,depth,base,angle=0) {
+    box(left,depth,base,3.1,2.3,1.5,0xdfe3e2,angle);
+    box(left,depth,base+.16,2.9,2.1,.07,0xaeb8b8,angle);
+    put(round,0x94a0a2,left,base+1.53,depth,1.1,.06,1.1,angle);
+  }
+  // 屋面/平台白色金属栏杆：两道横杆 + 立柱
+  function railing(x0,z0,x1,z1,base) {
+    line([x0,z0],[x1,z1],.1,base+1.4,.12,0xe6ebe8);
+    line([x0,z0],[x1,z1],.08,base+.78,.08,0xdde3df);
+    const posts=Math.max(1,Math.round(Math.hypot(x1-x0,z1-z0)/4));
+    for(let i=0;i<=posts;i++) {
+      const t=i/posts;
+      put(round,0xe6ebe8,x0+(x1-x0)*t,base+.7,z0+(z1-z0)*t,.09,1.4,.09);
+    }
+  }
+  // 灌木/花境：用压扁的树冠几何合批，给地面加一层低矮植被
+  const shrubTones=[0x4f9a58,0x62a94f,0x79b45c,0x3f8a52,0x8bbf63];
+  function shrub(left,depth,size=2.1,base=.45,color) {
+    if(!color&&onRiver(left,depth,size*.4)) return;
+    put(crown,color??shrubTones[Math.floor(random()*shrubTones.length)],left,base+size*.28,depth,size,size*.66,size*.92,random()*4);
+  }
+  function hedge(x0,z0,x1,z1,step=3,size=1.8,base=.4,color) {
+    // 连续绿篱：先铺一条低矮的深绿基座，再在上面撒圆冠，远看是一条实心绿带
+    if(Math.abs(x1-x0)<.01||Math.abs(z1-z0)<.01) {
+      box((x0+x1)/2,(z0+z1)/2,base+.02,Math.abs(x1-x0)+1.8,Math.abs(z1-z0)+1.8,.52,0x407f49);
+    }
+    const count=Math.max(1,Math.round(Math.hypot(x1-x0,z1-z0)/(step*.72)));
+    for(let i=0;i<=count;i++) {
+      const t=i/count;
+      shrub(x0+(x1-x0)*t+random()*1.2-.6,z0+(z1-z0)*t+random()*1.2-.6,size*(.82+random()*.36),base,color??(i%3?0x4f9a58:0x5da45a));
+    }
+  }
   function block(left,depth,width,length,floors,style='regular',vertical=false,flip=false) {
     const storey=7.45, height=floors*storey, angle=vertical?Math.PI/2:0;
+    // 局部 (offset,front) -> 世界坐标，供不能走 part() 的圆形实例使用
+    const corner=(offset,front)=>[left+(vertical?front:offset),depth+(vertical?-offset:front)];
     function part(offset,front,base,span,thick,tall,color) {
       box(left+(vertical?front:offset),depth+(vertical?-offset:front),base,span,thick,tall,color,angle);
     }
@@ -251,6 +288,35 @@ export function buildCampus(scene) {
     part(0,0,1,width,length,height,cream);
     part(0,0,height+1,width+1.6,length+1.6,1.1,white);
     part(0,0,height+2.15,width-1,length-1,0.35,0x96a2aa);
+    // —— 屋面细节：分格缝 + 女儿墙内圈检修栏杆 + 空调机组 ——
+    const roofBase=height+2.5;
+    for(let i=1;i<6;i++) part(-width/2+width*i/6,0,roofBase,.1,length-2,.04,0x8e9aa0);
+    for(let i=1;i<5;i++) part(0,-length/2+length*i/5,roofBase,width-2,.1,.04,0x8e9aa0);
+    {
+      const inset=2.2;
+      const edges=[
+        [[-width/2+inset,-length/2+inset],[width/2-inset,-length/2+inset]],
+        [[width/2-inset,-length/2+inset],[width/2-inset,length/2-inset]],
+        [[width/2-inset,length/2-inset],[-width/2+inset,length/2-inset]],
+        [[-width/2+inset,length/2-inset],[-width/2+inset,-length/2+inset]]
+      ];
+      for(const [start,end] of edges) {
+        const a=corner(start[0],start[1]), b=corner(end[0],end[1]);
+        railing(a[0],a[1],b[0],b[1],roofBase);
+      }
+      if(width>60) {
+        const clusterX=-width/2+14, clusterZ=-length/2+9;
+        for(let row=0;row<2;row++) for(let col=0;col<2;col++) {
+          const point=corner(clusterX+col*5.2,clusterZ+row*4.5);
+          acUnit(point[0],point[1],roofBase,angle);
+        }
+      } else {
+        for(const offset of [8,13]) {
+          const point=corner(width/2-9,-length/2+offset);
+          acUnit(point[0],point[1],roofBase,angle);
+        }
+      }
+    }
     const count=Math.max(2, Math.round((width-5)/8.8));
     const unit=(width-5)/count;
     for(const side of [-1,1]) {
@@ -275,16 +341,57 @@ export function buildCampus(scene) {
         part(0,front+side*0.46,base+0.35,width-2,open?3.2:1.15,1.2,white);
         for(let bay=0;bay<count;bay++) {
           const offset=(bay-(count-1)/2)*unit;
-          part(offset-unit*0.455,front+side*0.47,base+1.45,unit*0.22,1.2,5.7,bay%3===1&&style!=='hall'?accent:cream);
+          part(offset-unit*0.455,front+side*0.47,base+1.45,unit*0.22,1.2,5.7,bay%3===1&&style!=='hall'&&style!=='dorm'?accent:cream);
           if(style==='hall'||open) part(offset+unit*.1,front+side*0.3,base+1.5,0.4,.55,4.8,0xd8e1de);
           if(open) part(offset,front+side*1.77,base+1.4,unit,0.48,1.7,0xd1d7d5);
+        }
+        // 宿舍：南向连续阳台/外廊（深挑板 + 白色实体栏板 + 红帘），首层留给门厅
+        if(style==='dorm'&&side===1&&floor>0) {
+          part(0,front+1.5,base+.14,width-2,3.0,.28,0xefebe1);
+          part(0,front+2.84,base+.42,width-2,.26,1.16,0xf4f3ec);
+          part(0,front+2.84,base+1.58,width-2,.38,.12,0xe2e6e1);
+          for(let bay=0;bay<count;bay++) {
+            const offset=(bay-(count-1)/2)*unit;
+            part(offset,front+2.99,base+.46,.07,.05,1.06,0xdadfd9);
+          }
+          for(let bay=0;bay<count;bay++) {
+            const offset=(bay-(count-1)/2)*unit;
+            if(bay%2===0) part(offset+unit*.14,front+.62,base+1.45,unit*.5,.12,2.6,0xa8443c);
+          }
+        }
+        // 宿舍北立面：窗外挂空调外机
+        if(style==='dorm'&&side===-1) {
+          for(let bay=1;bay<count;bay+=3) {
+            const point=corner((bay-(count-1)/2)*unit,front-1.14);
+            acUnit(point[0],point[1],base+.35,angle);
+          }
         }
         if(open) part(0,front+side*1.95,base+0.95,width*.58,.3,1.15,0xc9493e);
         for(const end of [-1,1]) part(side*width/2,end*length*.27,base+1.6,0.45,2.3,4.5,glass);
       }
       part(side*(width/2-1.8),front,1,3.7,2.1,height+1,white);
     }
-    if(style==='regular') {
+    if(style==='dorm') {
+      // 宿舍门厅：双柱小雨棚 + 台阶 + 玻璃门
+      const porch=length/2+2.6;
+      for(const offset of [-7.5,7.5]) part(offset,porch,0,.55,.55,4.2,0xdfe3e0);
+      part(0,porch,3.9,17,4.2,.3,0xf1f2ee);
+      part(0,length/2+2.0,0,6.4,5.4,.32,path);
+      part(0,length/2+.5,0,4.6,.9,.16,0xd8d4ca);
+      part(0,length/2+.35,1.3,4.3,.3,3.0,glass);
+    }
+    // 教学回字院每段屋面的出屋面楼梯间
+    if(style==='court') {
+      part(width/2-9,length*.28,roofBase,7,5,3.2,white);
+      part(width/2-9,length*.28+2.55,roofBase+.2,3.6,.2,2.4,glass);
+      part(width/2-9,length*.28,roofBase+3.2,7.6,5.6,.35,0x8d99a1);
+    }
+    // 报告厅/礼堂屋面的检修楼梯间
+    if(style==='hall') {
+      part(-(width/2-8),-(length/2-8),roofBase,6,5,2.8,white);
+      part(-(width/2-8),-(length/2-8)+2.55,roofBase+.15,3.2,.2,2.1,glass);
+    }
+    if(style==='regular'||style==='dorm') {
       // 高出屋面的楼梯间塔楼（视频里宿舍楼端部很显眼的白色塔）
       part(-(width/2+1),0,0,9,length*.55,height+4,white);
       part(-(width/2+1),0,height+4,10,length*.55+1,.5,0x7d8994);
@@ -303,10 +410,63 @@ export function buildCampus(scene) {
     [139,360,114,36],[139,416,114,36],[270,360,114,36],[270,416,114,36],
     [183,237,112,36],[183,288,112,30],
     [217,141,94,36]
-  ]) block(left,depth,width,length,6);
+  ]) {
+    block(left,depth,width,length,6,'dorm');
+    // 楼基两侧绿篱，中间给门厅留出入口
+    hedge(left-width/2+4,depth+length/2+1.7,left-9.5,depth+length/2+1.7,3.2,1.7);
+    hedge(left+9.5,depth+length/2+1.7,left+width/2-4,depth+length/2+1.7,3.2,1.7);
+  }
   block(339,135,80,35,3,'hall');
   block(328,267,90,92,3,'hall');
   block(384,387,57,72,3,'hall');
+  // 校门西侧体量：入口雨棚、玻璃门厅与竖向格栅（与报告厅语言统一，不写楼名）
+  {
+    const entryLeft=384, entryFront=387+36;
+    for(let x=entryLeft-22;x<=entryLeft+22;x+=2.2) {
+      if(Math.abs(x-entryLeft)<5.0) continue;
+      box(x,entryFront+0.45,2.2,.3,.5,8.6,0xccd4d2);
+    }
+    box(entryLeft,entryFront+.45,10.8,45,.6,.3,0xb9c3c1);
+    box(entryLeft,entryFront+.45,1.95,45,.6,.3,0xb9c3c1);
+    box(entryLeft,entryFront+.6,2.4,9.6,.5,3.8,glass);
+    box(entryLeft,entryFront+.9,6.3,12.6,2.8,.35,0xf4f2ec);
+    for(const dx of [-5.7,5.7]) put(round,0xe2e5e1,entryLeft+dx,3.2,entryFront+1.0,.32,6.1,.32);
+    box(entryLeft,entryFront+.9,7.2,17,.35,1.3,0xc9403a);
+  }
+  // 报告厅（328,267）：南立面竖向格栅、入口门廊与「五号报告厅」匾额（对照视频 2）
+  {
+    const hallLeft=328, hallFront=267+46;
+    for(let x=hallLeft-40;x<=hallLeft+40;x+=2.1) {
+      if(Math.abs(x-hallLeft)<5.2) continue;
+      box(x,hallFront+0.45,2.2,.32,.55,9.2,0xccd4d2);
+    }
+    box(hallLeft,hallFront+0.45,11.4,80,.7,.3,0xb9c3c1);
+    box(hallLeft,hallFront+0.45,2.0,80,.7,.3,0xb9c3c1);
+    box(hallLeft,hallFront+0.6,0,13.2,2.6,.22,path);
+    box(hallLeft,hallFront+0.55,2.6,10.4,.5,4.0,glass);
+    box(hallLeft,hallFront+0.85,6.5,12.8,2.6,.35,0xf4f2ec);
+    for(const dx of [-5.9,5.9]) put(round,0xe2e5e1,hallLeft+dx,3.35,hallFront+0.95,.34,6.3,.34);
+    box(hallLeft,hallFront+0.85,7.35,19.4,.35,1.4,0xc9403a);
+    for(const [x0,x1] of [[hallLeft-40,hallLeft-17],[hallLeft+17,hallLeft+40]]) {
+      hedge(x0,hallFront+3.2,x1,hallFront+3.2,3.4,1.7);
+    }
+    const board=document.createElement('canvas');
+    board.width=512;
+    board.height=128;
+    const boardBrush=board.getContext('2d');
+    boardBrush.fillStyle='#f5f4ef';
+    boardBrush.fillRect(0,0,512,128);
+    boardBrush.fillStyle='#5b6470';
+    boardBrush.font='bold 64px "Microsoft YaHei", sans-serif';
+    boardBrush.textAlign='center';
+    boardBrush.textBaseline='middle';
+    boardBrush.fillText('五号报告厅',256,66);
+    const boardMap=new THREE.CanvasTexture(board);
+    boardMap.colorSpace=THREE.SRGBColorSpace;
+    const boardPlaque=new THREE.Mesh(new THREE.PlaneGeometry(18,4.5),new THREE.MeshBasicMaterial({map:boardMap}));
+    boardPlaque.position.set(hallLeft,17.2,hallFront+0.55);
+    campus.add(boardPlaque);
+  }
   function court(left, width, length) {
     const depth=260, innerW=width-49, innerL=length-50;
     box(left,depth,0,width,length,0.5,path);
@@ -319,6 +479,9 @@ export function buildCampus(scene) {
       box(px,pz,0.76,8,6,.3,0xd9d2c0);
       tree(px,pz,3.2,true);
     }
+    // 内院草坪边缘的绿篱与花境
+    hedge(left-innerW/2+5,depth-innerL/2+2,left+innerW/2-5,depth-innerL/2+2,3.4,1.5,.95);
+    hedge(left-innerW/2+5,depth+innerL/2-2,left+innerW/2-5,depth+innerL/2-2,3.4,1.5,.95);
     for(const side of [-1,1]) {
       // 内院一侧（side 方向指向院子）开成开放走廊，带栏杆与红色横幅
       block(left, depth+side*(length/2-10),width,20,5,'court',false,side===1);
@@ -332,6 +495,10 @@ export function buildCampus(scene) {
     box(left,depth,43,22,32,1,white);
     box(left,depth,44,19,29,.3,0x929ea3);
     box(left,depth+15.6,4,6,1,35,glass);
+    railing(left-9,depth-14,left+9,depth-14,44.3);
+    railing(left+9,depth-14,left+9,depth+14,44.3);
+    railing(left+9,depth+14,left-9,depth+14,44.3);
+    railing(left-9,depth+14,left-9,depth-14,44.3);
   }
   for(const level of [9,17]) {
     box(560,297,level,90,10,1.35,white);
@@ -497,6 +664,7 @@ export function buildCampus(scene) {
     line(a,b,.12,1.4,.12,0xe9e6dd);
   }
   const edges=bank.map((point,index)=>[point,bank[(index+1)%bank.length]]);
+  riverEdges=edges;
   for(const [start,end] of edges) line(start,end,1.7,.34,.75,0x8a9e85);
   function crossings(depth) {
     const hits=[];
@@ -506,6 +674,7 @@ export function buildCampus(scene) {
     return hits.sort((first,second)=>first-second);
   }
   function onRiver(left,depth,margin) {
+    if(!riverEdges) return false;
     for(const row of [depth-margin,depth,depth+margin]) {
       const hits=crossings(row);
       for(let index=0;index<hits.length;index+=2) {
@@ -789,6 +958,18 @@ export function buildCampus(scene) {
   for(const [start,end,space,size] of [
     [[116,315],[385,315]],[[256,181],[255,330],15,4],[[279,182],[279,316],14,4],[[432,357],[432,415],11,4],[[622,317],[799,317],15,4],[[399,174],[800,174],11,7],[[302,166],[376,166]],[[581,357],[632,390],10,5],[[528,421],[659,436],10,7],[[654,364],[659,426],10,7],[[606,347],[654,358],11,5],[[645,475],[856,475],10,6],[[827,170],[831,202],12,5],[[651,247],[743,247],17,5],[[652,273],[744,273],17,5],[[447,245],[482,245],15,4],[[446,274],[482,274],15,4],[[200,166],[250,166]],[[520,209],[520,276]],[[596,212],[595,282]],[[137,183],[235,183]],[[368,119],[403,129]]
   ]) grove(start,end,space,size);
+  // 低矮绿化：广场边缘、主路北侧、池岸与楼基（对照航拍里成片的灌木与花境）
+  hedge(425.5,352,425.5,444,3.1,1.9,1.16);
+  hedge(520.5,352,520.5,444,3.1,1.9,1.16);
+  hedge(440,321,520,321,3.6,1.7);
+  hedge(620,321,660,321,3.6,1.7);
+  hedge(706,321,790,321,3.6,1.7);
+  hedge(516,418,516,444,3.4,1.7);
+  hedge(180,162,258,162,3.4,1.7);
+  hedge(300,162,330,162,3.4,1.7);
+  hedge(365,162,410,162,3.4,1.7);
+  for(const [x,z,s,c] of [[545,438,2.4,0x5faa4f],[558,442,2.2,0xe0a1b2],[588,438,2.6,0x6cae55],[633,442,2.3,0xecc0c8]]) shrub(x,z,s,.55,c);
+  for(const [x,z] of [[535,424],[540,430],[528,438]]) shrub(x,z,1.8,.55);
   for(const [geometry,items] of batches) {
     const mesh=new THREE.InstancedMesh(geometry,new THREE.MeshStandardMaterial({roughness:.94,flatShading:geometry===crown||geometry===cypress||geometry===gablePrism}),items.length);
     items.forEach(([matrix,color],index)=>{mesh.setMatrixAt(index,matrix);mesh.setColorAt(index,color);});
