@@ -244,6 +244,43 @@ export function buildCampus(scene) {
     for(const dx of [-11,11]) for(const dz of [-3.8,3.8]) put(round,0xc9cfd3,left+12+dx,2.35,462+dz,.22,4.7,.22);
   }
   const cream=0xfff3d9, white=0xfffcf2, accent=0xc06b50, glass=0x48647a;
+  // 楼名/屋面字牌：透明底 CanvasTexture，直接贴在白墙或女儿墙上
+  function signBoard(text,sub,x,y,z,w,h) {
+    const c=document.createElement('canvas');
+    c.width=1024; c.height=Math.max(128,Math.round(1024*h/w));
+    const g=c.getContext('2d');
+    g.clearRect(0,0,c.width,c.height);
+    g.textAlign='center'; g.textBaseline='middle'; g.fillStyle='#3f5e52';
+    g.font='700 '+Math.round(c.height*.44)+'px "Microsoft YaHei","Noto Sans SC",sans-serif';
+    g.fillText(text,c.width/2,c.height*.40);
+    g.font='600 '+Math.round(c.height*.125)+'px "Microsoft YaHei","Noto Sans SC",sans-serif';
+    g.fillText(sub,c.width/2,c.height*.80);
+    const tex=new THREE.CanvasTexture(c);
+    tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=4;
+    const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),
+      new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,toneMapped:false}));
+    mesh.position.set(x,y,z);
+    campus.add(mesh);
+    return mesh;
+  }
+  // 平铺在屋面上的草坪字牌（俯视可见）
+  function roofText(text,x,z,w,h,y) {
+    const c=document.createElement('canvas');
+    c.width=1024; c.height=Math.max(128,Math.round(1024*h/w));
+    const g=c.getContext('2d');
+    g.clearRect(0,0,c.width,c.height);
+    g.textAlign='center'; g.textBaseline='middle';
+    g.fillStyle='#4c8552'; g.font='700 '+Math.round(c.height*.56)+'px "Microsoft YaHei","Noto Sans SC",sans-serif';
+    g.fillText(text,c.width/2,c.height*.5);
+    const tex=new THREE.CanvasTexture(c);
+    tex.colorSpace=THREE.SRGBColorSpace; tex.anisotropy=4;
+    const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),
+      new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,toneMapped:false,side:THREE.DoubleSide}));
+    mesh.rotation.x=-Math.PI/2;
+    mesh.position.set(x,y,z);
+    campus.add(mesh);
+    return mesh;
+  }
   // 屋顶空调机组：机体 + 顶面风机护罩
   function acUnit(left,depth,base,angle=0) {
     box(left,depth,base,3.1,2.3,1.5,0xdfe3e2,angle);
@@ -258,6 +295,21 @@ export function buildCampus(scene) {
     for(let i=0;i<=posts;i++) {
       const t=i/posts;
       put(round,0xe6ebe8,x0+(x1-x0)*t,base+.7,z0+(z1-z0)*t,.09,1.4,.09);
+    }
+  }
+  // 白色棚架（车棚/连廊）：连续白顶 + 细钢柱，按开间重复
+  function canopyRun(x0,z0,x1,z1,count,width,height) {
+    const alongX=Math.abs(x1-x0)>=Math.abs(z1-z0);
+    const span=alongX?x1-x0:z1-z0, step=span/count;
+    for(let i=0;i<count;i++) {
+      const cx=alongX?x0+step*(i+.5):x0;
+      const cz=alongX?z0:z0+step*(i+.5);
+      const rw=alongX?step-.3:width, rd=alongX?width:step-.3;
+      box(cx,cz,height,rw,rd,.26,0xf4f6f6);
+      box(cx,cz,height-.46,rw+.16,rd+.16,.18,0xffffff);
+      for(const sx of [-1,1]) for(const sz of [-1,1]) {
+        put(round,0xc9cfd3,cx+sx*(rw/2-.35),height/2,cz+sz*(rd/2-.35),.16,height,.16);
+      }
     }
   }
   // 灌木/花境：用压扁的树冠几何合批，给地面加一层低矮植被
@@ -328,7 +380,7 @@ export function buildCampus(scene) {
         const open=side===(flip?-1:1) && style==='court';
         if(style==='hall'||open) {
           part(0,front,base+1.35,width-4,0.38,4.85,glass);
-        } else {
+        } else if(!(style==='dorm'&&side===1&&floor>0)) {
           // 实墙立面（对照视频里的和美楼/和雅楼）：灰绿层间腰线 + 逐开间白框窗 + 中梃
           part(0,front,base+0.2,width-1,0.5,1.9,0xb7c8c4);
           for(let bay=0;bay<count;bay++) {
@@ -338,25 +390,37 @@ export function buildCampus(scene) {
             part(offset,front+side*0.5,base+2.3,0.34,0.45,3.8,white);
           }
         }
-        part(0,front+side*0.46,base+0.35,width-2,open?3.2:1.15,1.2,white);
+        if(!(style==='dorm'&&side===1&&floor>0)) part(0,front+side*0.46,base+0.35,width-2,open?3.2:1.15,1.2,white);
         for(let bay=0;bay<count;bay++) {
           const offset=(bay-(count-1)/2)*unit;
           part(offset-unit*0.455,front+side*0.47,base+1.45,unit*0.22,1.2,5.7,bay%3===1&&style!=='hall'&&style!=='dorm'?accent:cream);
           if(style==='hall'||open) part(offset+unit*.1,front+side*0.3,base+1.5,0.4,.55,4.8,0xd8e1de);
           if(open) part(offset,front+side*1.77,base+1.4,unit,0.48,1.7,0xd1d7d5);
         }
-        // 宿舍：南向连续阳台/外廊（深挑板 + 白色实体栏板 + 红帘），首层留给门厅
+        // 宿舍：凹进的开敞外廊（不再外挑）。深色内衬把墙面压进去，齐墙面的白栏板 + 立柱 + 红帘
         if(style==='dorm'&&side===1&&floor>0) {
-          part(0,front+1.5,base+.14,width-2,3.0,.28,0xefebe1);
-          part(0,front+2.84,base+.42,width-2,.26,1.16,0xf4f3ec);
-          part(0,front+2.84,base+1.58,width-2,.38,.12,0xe2e6e1);
-          for(let bay=0;bay<count;bay++) {
-            const offset=(bay-(count-1)/2)*unit;
-            part(offset,front+2.99,base+.46,.07,.05,1.06,0xdadfd9);
+          part(0,front+.09,base+.15,width-2,.12,6.15,0x555a54);
+          part(0,front+.62,base+.02,width-1.2,.8,.18,0xefebe1);
+          part(0,front+.62,base+6.16,width-1.2,.8,.24,0xf4f3ec);
+          // 连廊接口处断开栏板，让廊桥真正接进外廊
+          const linkXs=[188,319,232];
+          const linkX=linkXs.find(v=>Math.abs(v-(left+width/2-8))<2.5);
+          const gapX=linkX===undefined?undefined:linkX-left;
+          if(gapX===undefined) {
+            part(0,front+.62,base+.22,width-2,.24,.96,0xf4f3ec);
+            part(0,front+.62,base+1.18,width-2,.36,.10,0xe6eae4);
+          } else {
+            for(const [a,b] of [[-width/2+1,gapX-2.7],[gapX+2.7,width/2-1]]) if(b-a>1) {
+              part((a+b)/2,front+.62,base+.22,b-a,.24,.96,0xf4f3ec);
+              part((a+b)/2,front+.62,base+1.18,b-a,.36,.10,0xe6eae4);
+            }
           }
           for(let bay=0;bay<count;bay++) {
             const offset=(bay-(count-1)/2)*unit;
-            if(bay%2===0) part(offset+unit*.14,front+.62,base+1.45,unit*.5,.12,2.6,0xa8443c);
+            if(gapX===undefined||Math.abs(offset-gapX)>3.1) {
+              part(offset,front+.11,base+1.15,unit*.44,.06,2.35,0x3f4544);
+              if(bay%2===0) part(offset+unit*.08,front+.28,base+1.2,unit*.52,.10,2.7,0xa8443c);
+            }
           }
         }
         // 宿舍北立面：窗外挂空调外机
@@ -405,6 +469,28 @@ export function buildCampus(scene) {
       }
     }
   }
+  // 宿舍楼间二层连廊：6.3 高玻璃廊桥，白色楼板/屋面 + 红色腰带
+  function link(x0,z0,x1,z1,width=4.6) {
+    const alongX=Math.abs(x1-x0)>=Math.abs(z1-z0);
+    const cx=(x0+x1)/2, cz=(z0+z1)/2;
+    const span=(alongX?Math.abs(x1-x0):Math.abs(z1-z0))+2.4;
+    const base=1+7.45, tall=6.3;
+    if(alongX) {
+      box(cx,cz,base,span,width,.3,0xefebe1);
+      box(cx,cz,base+tall,span+.4,width+.4,.32,white);
+      for(const side of [-1,1]) box(cx,cz+side*(width/2-.13),base+.3,span,.24,tall-.35,glass);
+      const n=Math.max(3,Math.round(span/3));
+      for(let i=0;i<=n;i++) for(const side of [-1,1]) box(cx-span/2+span*i/n,cz+side*(width/2-.02),base+.3,.12,.12,tall-.35,white);
+      box(cx,cz+width/2-.02,base+tall-.65,span,.08,.2,0xa8443c);
+    } else {
+      box(cx,cz,base,width,span,.3,0xefebe1);
+      box(cx,cz,base+tall,width+.4,span+.4,.32,white);
+      for(const side of [-1,1]) box(cx+side*(width/2-.13),cz,base+.3,.24,span,tall-.35,glass);
+      const n=Math.max(3,Math.round(span/3));
+      for(let i=0;i<=n;i++) for(const side of [-1,1]) box(cx+side*(width/2-.02),cz-span/2+span*i/n,base+.3,.12,.12,tall-.35,white);
+      box(cx+width/2-.02,cz,base+tall-.65,.08,span,.2,0xa8443c);
+    }
+  }
   // 西侧 7 栋：位置与进深按卫星图逐栋校准（原先统一 107×18 的薄板，实际进深 30~36）
   for(const [left,depth,width,length] of [
     [139,360,114,36],[139,416,114,36],[270,360,114,36],[270,416,114,36],
@@ -416,6 +502,9 @@ export function buildCampus(scene) {
     hedge(left-width/2+4,depth+length/2+1.7,left-9.5,depth+length/2+1.7,3.2,1.7);
     hedge(left+9.5,depth+length/2+1.7,left+width/2-4,depth+length/2+1.7,3.2,1.7);
   }
+  link(188,378,188,398);
+  link(319,378,319,398);
+  link(232,255,232,273);
   block(339,135,80,35,3,'hall');
   block(328,267,90,92,3,'hall');
   block(384,387,57,72,3,'hall');
@@ -500,6 +589,16 @@ export function buildCampus(scene) {
     railing(left+9,depth+14,left-9,depth+14,44.3);
     railing(left-9,depth+14,left-9,depth-14,44.3);
   }
+  // 楼名：与视频 3 的校门正对塔楼对应（明德楼在右/东塔，和美楼在左/西塔；和雅楼在东侧 700 院）
+  for(const [left,text,sub] of [[421,'和美楼','HEMEI BUILDING'],[499,'明德楼','MINGDE BUILDING']]) {
+    box(left,311.5,39.3,11.8,.18,4.8,0xf7f2e4);
+    signBoard(text,sub,left,41.7,311.62,11,4.2);
+  }
+  // 700 号院南翼屋顶的楼名牌（白墙 + 深绿字，参照视频塔楼字牌）
+  box(700,311,39.75,15,.5,4.4,white);
+  signBoard('和雅楼','HEYA BUILDING',700,41.9,311.27,13.6,4.0);
+  // 五号报告厅屋面草坪字牌（只做俯视细节，不抬高天际线）
+  roofText('五号报告厅',328,292,34,8.5,24.92);
   for(const level of [9,17]) {
     box(560,297,level,90,10,1.35,white);
     box(560,301,level+1.35,90,1,2.3,cream);
@@ -549,6 +648,9 @@ export function buildCampus(scene) {
   gymPlaque.rotation.y=-Math.PI/2;
   gymPlaque.position.set(690.0,23.4,394);
   campus.add(gymPlaque);
+  // 体育馆南侧与荷花池东岸的白色棚架（对照 frame_gym_pond / frame_pond_terrace）
+  canopyRun(690,448,765,448,4,5.2,3.8);
+  canopyRun(668,405,668,455,5,4.2,3.5);
   // 校门：按航拍视频为白色扁平门廊，两侧门卫房 + 红色 LED 条屏
   for(const left of [436,512]) {
     box(left,463,1,18,21,8,0xf3f1ea);
