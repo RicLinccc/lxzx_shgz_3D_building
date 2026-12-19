@@ -154,7 +154,7 @@ export function buildCampus(scene) {
   }
   const boundary = [[40,435],[93,169],[149,165],[165,67],[259,62],[411,97],[548,143],[830,149],[1002,140],[1070,152],[1112,443],[1068,469],[854,491],[157,490],[76,471]];
   const baseOutline=[...boundary.slice(0,9),[1049,135],[1017,8],[1057,1],[1191,497],[1196,540],[1150,540],[1143,523],[574,523],[540,546],[405,546],[374,523],[160,523],[110,516],[62,492],[22,467],[12,464],[12,426]];
-  shape(boundary,-.15,.15,0x8cb575);
+  const waterLevel=-5, storeyHeight=7.45;
   const path = 0xede6d7, asphalt = 0xa0acb3, lawn = 0x96c776, dark = 0x50677a;
   function road(start,end,width=12) {
     line(start,end,width+5,0,0.36,path);
@@ -402,7 +402,7 @@ export function buildCampus(scene) {
     }
   }
   function schoolWing(left,depth,width,length,floors,vertical,side,stairs) {
-    const levelHeight=7.45, corridor=5.4, front=length/2, rear=front-corridor;
+    const levelHeight=storeyHeight, corridor=5.4, front=length/2, rear=front-corridor;
     function piece(offset,across,base,span,thickness,tall,color,lit=false) {
       put(lit?windows:cubes,color,left+(vertical?side*across:offset),base+tall/2,depth+(vertical?-offset:side*across),span,tall,thickness,vertical?Math.PI/2:0);
     }
@@ -462,7 +462,7 @@ export function buildCampus(scene) {
     }
   }
   function block(left,depth,width,length,floors,style='regular',vertical=false,flip=false) {
-    const storey=7.45, height=style==='auditorium'?16.75:floors*storey, angle=vertical?Math.PI/2:0;
+    const storey=storeyHeight, height=style==='auditorium'?16.75:floors*storey, angle=vertical?Math.PI/2:0;
     // 局部 (offset,front) -> 世界坐标，供不能走 part() 的圆形实例使用
     const corner=(offset,front)=>[left+(vertical?front:offset),depth+(vertical?-offset:front)];
     function part(offset,front,base,span,thick,tall,color) {
@@ -674,7 +674,7 @@ export function buildCampus(scene) {
     box(hallLeft,hallFront+.86,17,15,.32,5.5,white);
     signBoard('食堂','DINING HALL',hallLeft,19.75,hallFront+1.05,14,5);
   }
-  function court(left, width, length) {
+  function court(left, width, length, floors) {
     const depth=260, innerW=width-49, innerL=length-50;
     box(left,depth,0,width,length,0.5,path);
     box(left,depth,0.5,innerW,innerL,0.25,path);
@@ -702,12 +702,13 @@ export function buildCampus(scene) {
       for(const side of [-1,1]) for(const row of [-1,1]) hedge(left+side*16,depth+row*20,left+side*26,depth+row*20,3,2.2,1.25);
     }
     for(const side of [-1,1]) {
-      block(left, depth+side*(length/2-10),width,20,5,'court',false,side===1&&width<150);
-      block(left+side*(width/2-9),depth,length-40,18,5,'court',true,side===1);
+      block(left, depth+side*(length/2-10),width,20,floors,'court',false,side===1&&width<150);
+      block(left+side*(width/2-9),depth,length-40,18,floors,'court',true,side===1);
     }
   }
-  court(460,112,102);
-  court(700,190,102);
+  const mainFloors=6;
+  court(460,112,102,mainFloors);
+  court(700,190,102,5);
   for(const left of [616,784]) {
     box(left,303,1,16,19,41.5,cream);
     box(left,303,42.5,16.6,19.6,.56,dark);
@@ -717,31 +718,40 @@ export function buildCampus(scene) {
       box(left+4.4,312.64,3+floor*7.45,3,.4,3.7,glass);
     }
   }
+  const towerTop=mainFloors*storeyHeight+5.75;
   for(const left of [421,499]) for(const depth of [224,296]) {
-    box(left,depth,1,21,31,42,cream);
-    box(left,depth,43,22,32,1,white);
-    box(left,depth,44,19,29,.3,0x929ea3);
-    box(left,depth+15.6,4,6,1,35,glass);
-    railing(left-9,depth-14,left+9,depth-14,44.3);
-    railing(left+9,depth-14,left+9,depth+14,44.3);
-    railing(left+9,depth+14,left-9,depth+14,44.3);
-    railing(left-9,depth+14,left-9,depth-14,44.3);
+    box(left,depth,1,21,31,towerTop-1,cream);
+    box(left,depth,towerTop,22,32,1,white);
+    box(left,depth,towerTop+1,19,29,.3,0x929ea3);
+    box(left,depth+15.6,4,6,1,towerTop-8,glass);
+    railing(left-9,depth-14,left+9,depth-14,towerTop+1.3);
+    railing(left+9,depth-14,left+9,depth+14,towerTop+1.3);
+    railing(left+9,depth+14,left-9,depth+14,towerTop+1.3);
+    railing(left-9,depth+14,left-9,depth-14,towerTop+1.3);
   }
-  // 楼名：与视频 3 的校门正对塔楼对应（明德楼在右/东塔，和美楼在左/西塔；和雅楼在东侧 700 院）
-  for(const [left,text,sub] of [[421,'和美楼','HEMEI BUILDING'],[499,'明德楼','MINGDE BUILDING']]) {
-    box(left,311.5,39.3,11.8,.18,4.8,0xf7f2e4);
-    signBoard(text,sub,left,41.7,311.62,11,4.2);
-  }
+  box(460,312,towerTop-5.5,22,.8,5.5,white);
+  signBoard('综合楼','COMPREHENSIVE BUILDING',460,towerTop-2.75,312.45,20,5);
   // 700 号院南翼屋顶的楼名牌（白墙 + 深绿字，参照视频塔楼字牌）
   box(700,311,39.75,15,.5,4.4,white);
   signBoard('和雅楼','HEYA BUILDING',700,41.9,311.27,13.6,4.0);
   roofText('食堂',328,292,22,10,24.92);
-  for(const level of [9,17]) {
-    box(560,297,level,90,10,1.35,white);
-    box(560,301,level+1.35,90,1,2.3,cream);
+  const galleryBase=1.56;
+  for(let floor=0;floor<3;floor++) {
+    const level=galleryBase+floor*storeyHeight;
+    box(560.5,297,level-.85,89,10.6,.76,white);
+    box(560.5,297,level-.09,89,10,.09,0xd7cdbc);
+    for(const row of [292.25,301.75]) {
+      for(const [start,end] of floor?[[516,605]]:[[544,592]]) {
+        box((start+end)/2,row,level,end-start,.6,.92,cream);
+        railing(start,row,end,row,level+.92);
+      }
+      if(floor===2) continue;
+      for(const left of [521,530,543,555,567,579,591,602]) {
+        box(left,row,level,1.15,1.05,storeyHeight-.84,white);
+        if(!floor) box(left,row,waterLevel-.5,1.5,1.5,level-waterLevel-.34,0x98988f);
+      }
+    }
   }
-  for(const left of [522,532,542,593,603]) box(left,297,0,1.8,9,17,white);
-  box(560,297,24,90,11,1.5,white);
   // 体育馆（横阳体育中心）：深蓝灰金属立面，屋脊东西向（山墙朝荷花池与球场）
   box(727,394,0,79,97,1.3,path);
   box(727,394,1,66,84,7.6,0x283845);
@@ -913,54 +923,78 @@ export function buildCampus(scene) {
   function curve(points,closed=false) {
     return new THREE.CatmullRomCurve3(points.map(([left,depth])=>new THREE.Vector3(left,0,depth)),closed);
   }
+  const terraceRadius=51.5, terraceSpan=.72, stepCount=12, tread=1.25;
+  const landingRadius=terraceRadius-stepCount*tread, railRadius=landingRadius-4;
+  const landingHeight=waterLevel+1.25;
+  const stepHeight=step=>1.16+(landingHeight-1.16)*step/stepCount;
+  const arcPoint=(radius,angle)=>[574-radius*Math.cos(angle),382+radius*Math.sin(angle)];
+  function arc(radius,start=-terraceSpan,end=terraceSpan) {
+    return Array.from({length:33},(_,index)=>arcPoint(radius,start+(end-start)*index/32));
+  }
+  function terracePosition(left,depth) {
+    const radius=Math.hypot(574-left,depth-382);
+    const angle=Math.atan2(depth-382,574-left);
+    return Math.abs(angle)<=terraceSpan&&radius<=terraceRadius&&radius>=railRadius?{radius,angle}:null;
+  }
   const bank=curve([
-    [131,161],[156,162],[221,174],[291,190],[374,190],[446,177],[499,176],
+    arcPoint(terraceRadius,-terraceSpan),[551,345],[553,321],[550,263],[550,219],[540,211],[501,197],
+    [448,196],[373,213],[311,216],[257,208],[197,193],[147,183],[132,171],[156,169],[221,174],[291,190],[374,190],[446,177],[499,176],
     [566,190],[636,175],[717,175],[786,176],[858,169],[870,178],[845,188],
     [772,192],[705,187],[633,189],[597,196],[584,208],[586,270],[592,330],
     [597,348],[625,357],[645,369],[655,386],[652,398],[656,410],
-    [647,416],[626,413],[604,418],[574,416],[539,401],[524,379],
-    [531,367],[557,360],[553,321],[550,263],[550,219],[540,211],[501,197],
-    [448,196],[373,213],[311,216],[257,208],[197,193],[147,183]
-  ],true).getSpacedPoints(480).slice(0,-1).map(point=>[point.x,point.z]);
-  shape(bank,.02,.5,0x2d8291);
-  // 亲水台阶：池西侧贴着岸线的半圆形看台（对照视频），半径控制在广场东缘之外
-  const arcSpan=(3.89-2.46)/12;
-  for(let step=0;step<4;step++) {
-    const r=44+step*4.5;
-    for(let seg=0;seg<12;seg++) {
-      const a=2.46+(seg+.5)*arcSpan;
-      box(578+Math.cos(a)*r,382+Math.sin(a)*r,.22+step*.26,r*arcSpan+.5,3.4,.32,step%2?0xe6dcc8:0xefe7d8,-a-Math.PI/2);
+    [647,416],[626,413],[604,418],[574,416],[551,420],arcPoint(terraceRadius,terraceSpan)
+  ]).getSpacedPoints(480).map(point=>[point.x,point.z]);
+  const shoreSegments=bank.length-1;
+  bank.push(...arc(terraceRadius).reverse().slice(1,-1));
+  const depthFirst=([left,depth])=>new THREE.Vector2(depth,left);
+  const grass=new THREE.Shape(boundary.map(depthFirst));
+  grass.holes.push(new THREE.Path(bank.map(depthFirst).reverse()));
+  const groundGeometry=new THREE.ShapeGeometry(grass).rotateZ(-Math.PI/2).rotateX(-Math.PI/2);
+  const field=new THREE.Mesh(groundGeometry,new THREE.MeshStandardMaterial({color:0x8cb575}));
+  field.receiveShadow=true;
+  campus.add(field);
+  shape(bank,waterLevel-.5,.5,0x2d8291);
+  shape([[522.5,348],...arc(terraceRadius,-terraceSpan,0)],0,1.16,path);
+  shape([...arc(terraceRadius,0,terraceSpan),[522.5,416]],0,1.16,path);
+  for(let step=0;step<=stepCount;step++) {
+    const outer=terraceRadius-step*tread, inner=step===stepCount?railRadius:outer-tread;
+    const level=stepHeight(step);
+    shape([...arc(outer),...arc(inner).reverse()],waterLevel-.2,level-waterLevel+.2,step%2?0xc5c1b7:0xe2dfd5);
+    if(step%4===1) for(const [start,end] of [[-.67,-.23],[.23,.67]]) {
+      shape([...arc(outer-.06,start,end),...arc(inner+.06,start,end).reverse()],level,.32,0x638448);
+    }
+    for(const side of [-1,1]) {
+      const angle=side*terraceSpan;
+      line(arcPoint(outer,angle),arcPoint(inner,angle),.55,waterLevel-.25,level-waterLevel+.48,white);
     }
   }
-  // 看台外缘白色栏杆
-  for(let seg=0;seg<=12;seg++) {
-    const a=2.46+seg*arcSpan;
-    put(round,0xe9e6dd,578+Math.cos(a)*59.5,1.9,382+Math.sin(a)*59.5,.2,2.2,.2);
-    if(seg<12) {
-      const a1=a+arcSpan;
-      line([578+Math.cos(a)*59.5,382+Math.sin(a)*59.5],[578+Math.cos(a1)*59.5,382+Math.sin(a1)*59.5],.16,2.95,.16,0xe9e6dd);
-    }
+  const waterside=arc(railRadius+.4);
+  for(let index=0;index<waterside.length-1;index+=2) {
+    const start=waterside[index],end=waterside[index+2];
+    line(start,end,.55,landingHeight,.5,0x999e99);
+    railing(...start,...end,landingHeight+.5);
   }
   // 池北岸观景平台与方亭（视频里水边的红砖平台 + 小亭）
-  box(568,355,.55,14,12,.35,0xa95243);
-  for(const [dx,dz] of [[-2.6,-2.6],[2.6,-2.6],[-2.6,2.6],[2.6,2.6]]) put(round,0x8a5a44,568+dx,2.0,355+dz,.22,2.5,.22);
-  box(568,355,3.3,6.6,6.6,.5,0x5d4040);
-  box(568,355,3.8,3.6,3.6,.5,0x6b4a48);
+  box(568,355,waterLevel-.2,14,12,1.45,0xa95243);
+  for(const [dx,dz] of [[-2.6,-2.6],[2.6,-2.6],[-2.6,2.6],[2.6,2.6]]) put(round,0x8a5a44,568+dx,landingHeight+1.25,355+dz,.22,2.5,.22);
+  box(568,355,landingHeight+2.5,6.6,6.6,.5,0x5d4040);
+  box(568,355,landingHeight+3,3.6,3.6,.5,0x6b4a48);
   // 湖心岛：卫星图与视频中都有的小岛
   const islandPoints=[];
   for(let i=0;i<20;i++) { const a=i/20*Math.PI*2; islandPoints.push([630+Math.cos(a)*27,378+Math.sin(a)*11]); }
+  shape(islandPoints,waterLevel-.2,.7-waterLevel,0x827f65);
   shape(islandPoints,.5,.25,0x8bbd6e,.02);
-  const nearShore=([x,z])=>(z>392&&x>520&&x<660)||(x>518&&x<556&&z>350&&z<=392);
-  for(let i=0;i<bank.length;i+=4) {
-    const a=bank[i], b=bank[(i+4)%bank.length];
-    if(!(nearShore(a)&&nearShore(b))) continue;
-    put(round,0xe6e3da,a[0],1.15,a[1],.16,2.1,.16);
-    line(a,b,.14,2.15,.16,0xe9e6dd);
-    line(a,b,.12,1.4,.12,0xe9e6dd);
-  }
   const edges=bank.map((point,index)=>[point,bank[(index+1)%bank.length]]);
   riverEdges=edges;
-  for(const [start,end] of edges) line(start,end,1.7,.34,.75,0x8a9e85);
+  for(const [start,end] of edges.slice(0,shoreSegments)) {
+    const depth=(start[1]+end[1])/2;
+    const underDeck=Math.abs(depth-332)<10.5||Math.abs(depth-297)<5.5||
+      (depth<220&&(Math.abs(start[0]-270)<10||Math.abs(start[0]-811)<10));
+    line(start,end,1.15,waterLevel-.2,.35-waterLevel,0x858b80);
+    if(underDeck) continue;
+    line(start,end,1.55,.15,.44,0xbab6a6);
+    if(depth>343) railing(...start,...end,.59);
+  }
   function crossings(depth) {
     const hits=[];
     for(const [[left,near],[right,far]] of edges) {
@@ -987,17 +1021,18 @@ export function buildCampus(scene) {
       for(let left=hits[index]+2+random()*2;left<hits[index+1]-1.6;left+=3.6) {
         if(random()<.24) continue;
         const posX=left+random()*1.4-.7, posZ=depth+random()*1.6-.8;
-        if(Math.abs(posZ-332)<11.5) continue;
-        const size=.7+random()*.6, level=.55+random()*.4;
+        if(Math.abs(posZ-332)<11.5||Math.abs(posZ-297)<6||terracePosition(posX,posZ)) continue;
+        if(((posX-630)/28)**2+((posZ-378)/12)**2<1||(Math.abs(posX-568)<8&&Math.abs(posZ-355)<7)) continue;
+        const size=.7+random()*.6, level=waterLevel+.12+random()*.4;
         put(pads,leaves[Math.floor(random()*leaves.length)],posX,level,posZ,size,.22,size*.92,random()*6.28);
         if(random()>.07) continue;
-        put(round,0x53894d,posX,1.41,posZ,.09,1.68,.09);
+        put(round,0x53894d,posX,waterLevel+.89,posZ,.09,1.78,.09);
         const blossom=random()>.35?0xff92b9:0xffdee1;
         for(let petal=0;petal<5;petal++) {
           const angle=petal*Math.PI*2/5;
-          put(crown,blossom,posX+.58*Math.sin(angle),2.35,posZ+.58*Math.cos(angle),.44,.62,.68,angle);
+          put(crown,blossom,posX+.58*Math.sin(angle),waterLevel+1.83,posZ+.58*Math.cos(angle),.44,.62,.68,angle);
         }
-        put(crown,0xffce61,posX,2.78,posZ,.44,.33,.44);
+        put(crown,0xffce61,posX,waterLevel+2.26,posZ,.44,.33,.44);
       }
     }
   }
@@ -1020,9 +1055,10 @@ export function buildCampus(scene) {
   bridge(270,196,46,12,true);
   // 主干道跨出水口处补小桥栏杆，不再让路面裸压在水面上
   for(const z of [322.2,341.8]) {
-    line([566,z],[624,z],.22,2.25,.22,0xe9e6dd);
-    line([566,z],[624,z],.16,1.35,.16,0xe9e6dd);
-    for(let x=566;x<=624;x+=5.8) put(round,0xe6e3da,x,1.15,z,.18,2.2,.18);
+    line([551,z],[599,z],.22,2.25,.22,0xe9e6dd);
+    line([551,z],[599,z],.16,1.35,.16,0xe9e6dd);
+    for(let left=551;left<=599;left+=4) put(round,0xe6e3da,left,1.15,z,.18,2.2,.18);
+    for(const left of [563,583]) box(left,z,waterLevel-.5,1.8,1.4,.5-waterLevel,0x999992);
   }
 
   const street=curve([[16,445],[45,454],[82,482],[125,501],[165,505],[430,505],[614,504],[802,506],[945,504],[1186,505]]);
@@ -1295,7 +1331,8 @@ export function buildCampus(scene) {
   // 低矮绿化：广场边缘、主路北侧、池岸与楼基（对照航拍里成片的灌木与花境）
   hedge(425.5,352,425.5,383,3.1,1.9,1.16);
   hedge(425.5,411,425.5,439,3.1,1.9,1.16);
-  hedge(520.5,352,520.5,444,3.1,1.9,1.16);
+  hedge(520.5,352,520.5,365,3.1,1.9,1.16);
+  hedge(520.5,399,520.5,444,3.1,1.9,1.16);
   hedge(440,321,520,321,3.6,1.7);
   hedge(620,321,660,321,3.6,1.7);
   hedge(706,321,790,321,3.6,1.7);
@@ -1316,7 +1353,7 @@ export function buildCampus(scene) {
   for(const [left,depth] of baseOutline) bounds.expandByPoint(scratch.min.set(left,0,depth));
   bounds.translate(campus.position);
   campus.userData.bounds=bounds;
-  addSurroundings(campus,{street,eastRoad,random,grove,line,put});
+  addSurroundings(campus,{street,eastRoad,random,grove,line,put,boundary});
   const lights=[];
   const falloff=document.createElement('canvas');
   falloff.width=falloff.height=64;
@@ -1358,7 +1395,18 @@ export function buildCampus(scene) {
     }
     if(Math.abs(left-270)<6&&Math.abs(depth-196)<24) return 2.48;
     if(Math.abs(left-811)<7&&Math.abs(depth-182)<21) return .7;
-    if(left>540&&left<615&&Math.abs(depth-332)<8) return .8;
+    if(left>551&&left<599&&Math.abs(depth-332)<9) return .8;
+    if(left>551&&left<599&&Math.abs(depth-332)<10.5) return null;
+    if(left>=516&&left<=605&&Math.abs(depth-297)<5.3) {
+      if(left>=543&&left<=593&&Math.abs(depth-297)>3.8) return null;
+      return galleryBase;
+    }
+    const terrace=terracePosition(left,depth);
+    if(terrace) {
+      if(terrace.radius<railRadius+1.1||Math.abs(terrace.angle)>terraceSpan-.02) return null;
+      return stepHeight(Math.min(stepCount,Math.floor((terraceRadius-terrace.radius)/tread)));
+    }
+    if(left>=517&&left<536&&depth>=348&&depth<=416&&!onRiver(left,depth,0)) return 1.16;
     if(onRiver(left,depth,.7)) return null;
     if(left>462&&left<486&&depth>488&&depth<496) return null;
     if(left>413&&left<430&&depth>386&&depth<408) return 1.19;

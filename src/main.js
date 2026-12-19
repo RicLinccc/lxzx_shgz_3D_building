@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { buildCampus } from './campus.js';
 import { createDaylight } from './daylight.js';
 import { createWalk } from './walk.js';
+import { createWeather } from './weather.js';
 
 const byId = name => document.getElementById(name);
 const message = byId('message');
@@ -18,7 +19,7 @@ const places = [
   ['篮球场',818,406,2,240,-.12,.86,'M4 4h16v16H4zM4 12h16M12 4v16M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6',true],
   ['升旗广场',1072,302,22,240,.28,.74,'M6 21V4M6 5h11l-2 3.5 2 3.5H6',true],
   ['西门',58,453,8,220,.55,.62,'M4 21V7l8-4 8 4v14M2 21h20M9 21v-6h6v6',true],
-  ['明德楼',460,250,40,330,.28,.72,'M3 21V8l9-5 9 5v13M3 21h18M8 21v-6h8v6',true],
+  ['综合楼',460,268,48,218,.24,.49,'M3 21V8l9-5 9 5v13M3 21h18M8 21v-6h8v6',true],
   ['教学内院',700,260,4,211,-.08,1.34,'',true],
   ['走廊与楼梯',700,306,21,112,-.32,.34,'',true],
   ['宿舍花园',136,388,3,118,.02,1.55,'',true],
@@ -26,7 +27,9 @@ const places = [
   ['看台雨棚',870,300,12,225,1.24,.73,'',true],
   ['湖畔小道',640,414,4,355,-1.49,.89,'',true],
   ['玉苍报告厅',412,403,10,142,1.39,.30,'',true],
-  ['宿舍南侧',245,435,15,443,-.37,.48,'',true]
+  ['宿舍南侧',245,435,15,443,-.37,.48,'',true],
+  ['亲水台阶',552,380,0,123,1.15,.58,'',true],
+  ['跨河连廊',561,297,10,132,-.21,.29,'',true]
 ];
 
 function start() {
@@ -51,7 +54,7 @@ function start() {
   camera.position.set(0,1000,1000);
   const controls=new OrbitControls(camera,renderer.domElement);
   controls.screenSpacePanning=false;
-  controls.maxPolarAngle=1.36;
+  controls.maxPolarAngle=Math.PI/2;
   controls.maxTargetRadius=2000;
   controls.minZoom=.28;
   controls.maxZoom=16;
@@ -59,7 +62,6 @@ function start() {
   controls.zoomSpeed=1.3;
   const {bounds,setNight,ground,traffic}=buildCampus(scene);
   const mist=new THREE.FogExp2(0xd4e5eb,.00165);
-  const sky=createDaylight(scene,renderer,setNight,render,mist);
   // 正交相机横向恒为 1200 单位（left/right=∓600），纵向随窗口比例变化。
   // 按包围盒在相机右/上方向上的投影，算出能完整容纳校园的最大缩放，替代原先按机位手写的视野常数。
   function fitZoom(yaw,pitch,aspect,padding) {
@@ -72,9 +74,11 @@ function start() {
   }
   const aerialMist=new THREE.Fog(0xd4e5eb,orbitRadius+310,orbitRadius+1850);
   aerialMist.color=mist.color;
+  const weather=createWeather(mist,aerialMist,orbitRadius,()=>sky.refresh());
+  const sky=createDaylight(scene,renderer,setNight,render,mist,weather);
   const nav=document.querySelector('nav');
   const details=byId('detail');
-  for(const index of [11,12,13,18,17,14,6,16,15]) details.add(new Option(places[index][0],String(index)));
+  for(const index of [10,19,20,11,12,13,18,17,14,6,16,15]) details.add(new Option(places[index][0],String(index)));
   details.onchange=()=>focus(Number(details.value));
   const needle=byId('compass').querySelector('svg');
   let selected=0, overhead=false, animation=0, frame=0, manual=false;
@@ -82,8 +86,41 @@ function start() {
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
   const walk=createWalk(renderer.domElement,ground,()=>focus(0),render);
   const intro=byId('intro');
+  const tilt=byId('tilt'),tiltPanel=byId('tiltPanel');
+  let tiltYaw=null;
+  function showTilt(visible) {
+    tiltPanel.hidden=!visible;
+    byId('tiltToggle').setAttribute('aria-expanded',visible);
+    if(!visible) return;
+    stop();
+    if(tiltYaw===null) {
+      tiltYaw=controls.getAzimuthalAngle();
+      tilt.value=Math.round(90-THREE.MathUtils.radToDeg(controls.getPolarAngle()));
+    }
+    byId('tiltValue').textContent=tilt.value+'°';
+  }
+  byId('tiltToggle').onclick=()=>showTilt(tiltPanel.hidden);
+  tilt.oninput=()=>{
+    const degrees=Number(tilt.value);
+    const pitch=Math.max(.0001,THREE.MathUtils.degToRad(Math.abs(90-degrees)));
+    const yaw=tiltYaw+Math.PI*THREE.MathUtils.smoothstep(degrees,90,125);
+    if(!manual&&!selected) {
+      bounds.getCenter(controls.target);
+      const available=Math.max(innerHeight*.62,innerHeight-208);
+      camera.zoom=THREE.MathUtils.clamp(fitZoom(yaw,pitch,innerWidth/available,1.08),controls.minZoom,controls.maxZoom);
+      camera.updateProjectionMatrix();
+    }
+    camera.position.setFromSphericalCoords(orbitRadius,pitch,yaw).add(controls.target);
+    controls.update();
+    overhead=degrees===90;
+    byId('plan').setAttribute('aria-pressed',overhead);
+    byId('tiltValue').textContent=degrees+'°';
+    render();
+  };
   function mode(enabled) {
     walking=enabled;
+    showTilt(false);
+    weather.invalidate();
     walk.enable(enabled&&!opening);
     controls.enabled=!enabled;
     scene.fog=enabled?mist:aerialMist;
@@ -121,6 +158,7 @@ function start() {
       render();
     }
     if(walk.tick(delta)) render();
+    weather.draw(time,walking,reduce.matches);
     if(!reduce.matches) {
       elapsed+=delta;
       if(time-lastTraffic>=(walking?32:85)) {
@@ -147,6 +185,13 @@ function start() {
   function draw() {
     frame=0;
     sky.orient(walking?walk.camera:null);
+    const nearHorizon=!walking&&Math.cos(controls.getPolarAngle())*orbitRadius<camera.top/camera.zoom;
+    if(nearHorizon) {
+      const horizon=50+50*controls.target.y*camera.zoom/camera.top;
+      const groundColor=mist.color.clone().multiplyScalar(.51).getHexString();
+      const foreground=mist.color.clone().multiplyScalar(.28).getHexString();
+      byId('view').style.background=`linear-gradient(transparent ${horizon}%,#${groundColor} ${horizon}%,#${foreground} 100%)`;
+    } else if(byId('view').style.background) byId('view').style.background='';
     renderer.render(scene,walking?walk.camera:camera);
     if(opening&&!started) {
       started=performance.now();
@@ -166,7 +211,7 @@ function start() {
       marker.hidden=false;
       const width=marker.offsetWidth, height=marker.offsetHeight;
       const hidden=selected>=11||index===selected||left<48||left>innerWidth-80||top<126||top>innerHeight-92
-        ||(left<356&&top<230)||(left>innerWidth-226&&top<198)
+        ||(left<322&&top<305)||(left>innerWidth-226&&top<198)
         ||visible.some(([x,y,w,h])=>Math.abs(left-x)<(width+w)/2+8&&Math.abs(top-y)<(height+h)/2+12);
       marker.hidden=hidden;
       if(!hidden) {
@@ -178,17 +223,19 @@ function start() {
   function render() {if(!frame) frame=requestAnimationFrame(draw);}
   function stop() {cancelAnimationFrame(animation);animation=0;}
   controls.addEventListener('change',render);
-  controls.addEventListener('start',()=>{manual=true;stop();});
+  controls.addEventListener('start',()=>{manual=true;stop();tiltYaw=null;showTilt(false);});
   controls.addEventListener('end',()=>{
     overhead=controls.getPolarAngle()<.015;
     byId('plan').setAttribute('aria-pressed',overhead);
   });
   function focus(index,flat=false,instant=false) {
     stop();
+    tiltYaw=null;
+    showTilt(false);
     if(walking) {finishIntro();mode(false);instant=true;}
     manual=false;
     selected=index;
-    details.value=index>=11||index===6?String(index):'';
+    details.value=index>=10||index===6?String(index):'';
     overhead=flat;
     byId('plan').setAttribute('aria-pressed',flat);
     Array.from(nav.children).forEach(button=>{
@@ -237,6 +284,7 @@ function start() {
     walk.resize();
     sky.refresh();
     if(walking) return;
+    if(tiltYaw!==null&&!manual) {tilt.oninput();return;}
     if(!manual) { focus(selected,overhead,true); return; }
     // 窗口变化只换算缩放以保持纵向可见范围，不重置 target/方位角——用户摆好的视角不能被拉回机位默认值
     camera.zoom*=camera.top/oldTop;

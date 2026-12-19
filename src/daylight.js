@@ -4,7 +4,7 @@ const interpolate=(start,end,amount)=>new THREE.Color(start).lerp(new THREE.Colo
 const smooth=THREE.MathUtils.smoothstep;
 const clock=minutes=>`${String(Math.floor(minutes/60)).padStart(2,'0')}:${String(minutes%60).padStart(2,'0')}`;
 
-function paintSky(canvas,day,twilight,phase,view) {
+function paintSky(canvas,day,twilight,phase,weather,view) {
   const width=innerWidth, height=innerHeight, scale=Math.min(devicePixelRatio,2);
   if(canvas.width!==Math.round(width*scale)||canvas.height!==Math.round(height*scale)) {
     canvas.width=Math.round(width*scale);
@@ -77,9 +77,10 @@ function paintSky(canvas,day,twilight,phase,view) {
   const sunlight=smooth(Math.sin(phase),-.115,.055);
   disk(false,sunlight);
   disk(true,1-sunlight);
+  weather.sky(brush,view);
 }
 
-export function createDaylight(scene,renderer,setNight,render,mist) {
+export function createDaylight(scene,renderer,setNight,render,mist,weather) {
   const slider=document.getElementById('time');
   const toggle=document.getElementById('cycle');
   const sky=document.getElementById('sky');
@@ -109,6 +110,7 @@ export function createDaylight(scene,renderer,setNight,render,mist) {
     document.getElementById('readout').textContent=clock(minutes);
     document.getElementById('walkReadout').textContent=clock(minutes);
     mist.color.copy(interpolate(0x17294a,0xd5edf4,day).lerp(new THREE.Color(0xffbd96),twilight));
+    const climate=weather.apply(day);
     document.getElementById('period').textContent=label;
     slider.setAttribute('aria-valuetext',`${clock(minutes)} ${label}`);
     document.body.classList.toggle('night',day<.45);
@@ -117,9 +119,11 @@ export function createDaylight(scene,renderer,setNight,render,mist) {
     key.intensity=(.52+day*1.77)*(.28+.72*smooth(Math.abs(altitude),0,.42))*smooth(Math.abs(altitude),0,.06);
     fill.color.copy(interpolate(0x8caee9,0xf5faff,day));
     fill.groundColor.copy(interpolate(0x7084b2,0xe2e2df,day));
-    fill.intensity=.57+1.17*day;
+    key.intensity*=climate.direct;
+    fill.color.lerp(mist.color,climate.cover*.42);
+    fill.intensity=(.57+1.17*day)*climate.ambient;
     setNight(night);
-    skyState=[day,twilight,phase];
+    skyState=[day,twilight,phase,weather];
     lastYaw=NaN;
     renderer.shadowMap.needsUpdate=true;
     render();

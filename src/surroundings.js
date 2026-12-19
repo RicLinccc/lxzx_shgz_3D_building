@@ -49,8 +49,13 @@ function farmland(random) {
   return map;
 }
 
-export function addSurroundings(campus,{street,eastRoad,random,grove,line,put}) {
-  const plain=new THREE.Mesh(new THREE.PlaneGeometry(100000,100000),
+export function addSurroundings(campus,{street,eastRoad,random,grove,line,put,boundary}) {
+  const outline=new THREE.Shape([[-50000,-50000],[50000,-50000],[50000,50000],[-50000,50000]].map(([left,top])=>new THREE.Vector2(left,top)));
+  outline.holes.push(new THREE.Path(boundary.map(([left,depth])=>new THREE.Vector2(left-564,290-depth))));
+  const ground=new THREE.ShapeGeometry(outline);
+  const {position,uv}=ground.attributes;
+  for(let index=0;index<position.count;index++) uv.setXY(index,position.getX(index)/100000+.5,position.getY(index)/100000+.5);
+  const plain=new THREE.Mesh(ground,
     new THREE.MeshStandardMaterial({map:farmland(random),roughness:1}));
   plain.rotation.x=-Math.PI/2;
   plain.position.set(564,-.08,290);

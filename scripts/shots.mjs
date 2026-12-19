@@ -41,6 +41,15 @@ const SHOTS = [
   { name: '13-dorm-south', detail: '宿舍南侧' },
   { name: '14-auditorium', detail: '玉苍报告厅' },
   { name: '15-dining', detail: '食堂外梯' },
+  { name: '16-update-terrace', detail: '亲水台阶' },
+  { name: '17-update-gallery', detail: '跨河连廊' },
+  { name: '18-update-main', detail: '综合楼' },
+  { name: '19-weather-cloudy', preset: 0, weather: 'cloudy', tilt: 0 },
+  { name: '20-weather-rain', preset: 0, weather: 'rain', tilt: 90 },
+  { name: '21-weather-clear', preset: 0, weather: 'clear', tilt: 180 },
+  { name: '22-weather-fog', walk: true, weather: 'fog' },
+  { name: '23-weather-snow', walk: true, weather: 'snow', hour: 18, viewport: {width:390,height:844,deviceScaleFactor:1,mobile:true} },
+  { name: '24-weather-night', preset: 0, weather: 'rain', hour: 0, viewport: {width:390,height:844,deviceScaleFactor:1,mobile:true} },
 ];
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -136,6 +145,21 @@ try {
         return true;
       })()`);
     } else await client.eval(action + '; true');
+    if(shot.weather) await client.eval(`(() => {
+      if(${!!shot.walk}) document.getElementById('walkTime').click();
+      document.querySelector('[data-weather="${shot.weather}"]').click();
+      const hour=${shot.hour??null};
+      if(hour!==null) document.querySelector('[data-hour="'+hour+'"]').click();
+      const angle=${shot.tilt??null};
+      if(angle!==null) {
+        document.getElementById('tiltToggle').click();
+        const tilt=document.getElementById('tilt');
+        tilt.value=angle;
+        tilt.dispatchEvent(new Event('input'));
+        if(document.getElementById('tiltValue').textContent!==angle+'°') throw new Error('角度未更新');
+      }
+      return true;
+    })()`);
     await sleep(900);
     if (shot.zoomOut) await client.eval(`for(let step=0;step<${shot.zoomOut};step++) document.getElementById('minus').click(); true`);
     const data = await settledScreenshot(client);
