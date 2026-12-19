@@ -16,7 +16,7 @@
 #sky{pointer-events:none}.night header,.night .hint,.night header p,.night #message{color:#eef6ff}.night .logo{background:#227f86}.night .marker{background:#16354be8;border-color:#b1e3f04a;color:#f1faff}.night .panel{background:#122a43eb;color:#e5f1fe;border-color:#c0d5ff35}.night button:hover,.night .tools [aria-pressed=true]{background:#305572;color:#fff}.night nav .active{background:#108a8d}.night .rail button+button{border-color:#547792}.night select{color-scheme:dark}
 .clock{position:fixed;top:99px;left:34px;display:grid;grid-template-columns:34px 1fr auto;gap:0 10px;align-items:center;padding:11px 15px 7px;width:259px;background:#ffffffdb;backdrop-filter:blur(14px)}
 .clock #cycle{border-radius:50%;background:#0e7378;color:white;min-width:32px;width:32px;height:32px}.clock #cycle svg{fill:currentColor;stroke:none;width:17px}.clock #cycle[aria-pressed=true] .play,.clock #cycle[aria-pressed=false] .pause{display:none}.clock output{font:600 23px/1.2 'Segoe UI',sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.7px}.clock #period{font-size:12px;font-weight:600;letter-spacing:1px;opacity:.8}
-#time{grid-column:1/-1;width:100%;height:24px;margin:4px 0 0;cursor:pointer;appearance:none;background:transparent;accent-color:#116d70}
+#realTime{font-size:11px;min-width:36px;height:24px;padding:0 5px;border-radius:8px;color:#0e7378;background:#def0ec}#realTime:not(.live){color:inherit;background:transparent;opacity:.65}#time{grid-column:1/-1;width:100%;height:24px;margin:4px 0 0;cursor:pointer;appearance:none;background:transparent;accent-color:#116d70}
 #time::-webkit-slider-runnable-track{height:6px;border-radius:6px;background:linear-gradient(90deg,#384a78,#746fa0 17%,#ffac63 25%,#ffdb81 35%,#7ecce8 50%,#ffcd77 66%,#eb8c66 75%,#675b91 84%,#263d70)}
 #time::-webkit-slider-thumb{appearance:none;height:15px;width:15px;background:#18747a;border:3px solid white;border-radius:50%;box-shadow:0 1px 4px #0a2d517a;margin-top:-4.5px}
 #time::-moz-range-track{height:6px;border-radius:6px;background:linear-gradient(90deg,#384a78,#ffac63,#7ecce8,#eb8c66,#263d70)}
@@ -29,16 +29,23 @@
 @media(max-height:540px){.clock{top:64px;left:12px;width:205px;padding:5px 12px 2px}.clock #cycle{height:24px;width:24px;min-width:24px}.clock output{font-size:17px}.detail{right:12px;top:62px}.clock .ticks{display:none}.clock #time{margin:0}.rail{bottom:60px}}
 </style>
 <style>
-#intro{position:fixed;inset:0;z-index:10;display:grid;place-items:center;background:radial-gradient(ellipse at 55% 36%,#27424d,#07131f 79%);color:#fff6da;isolation:isolate;overflow:hidden}
-#intro.ready{background:radial-gradient(ellipse at 52% 43%,#10213368,#081522d9 90%),linear-gradient(155deg,#12384488,#51392344);animation:reveal 3.45s both}
-#intro:before,#intro:after{content:'';position:absolute;width:100%;height:10%;background:#040a10;left:0}#intro:before{top:0}#intro:after{bottom:0}
-.film-title{text-align:center;text-shadow:0 4px 30px #0009;animation:arrive 1.35s ease-out both}
-.film-title strong{display:block;font:500 clamp(40px,7.4vw,105px)/1.5 'STSong','SimSun',serif;letter-spacing:.32em;padding-left:.32em}
-.film-title small,.film-title span{display:flex;justify-content:center;align-items:center;gap:18px;font:500 clamp(9px,1vw,14px) Georgia,serif;letter-spacing:.42em;padding-left:.42em;color:#ffdda2}
-.film-title small:before,.film-title small:after{content:'';width:clamp(25px,5vw,85px);height:1px;background:#ffe6ae8f}
-.film-title span{margin-top:12px;font-size:15px}.loader{position:absolute;bottom:15%;text-align:center;letter-spacing:.28em;font-size:11px;color:#fff8e5}.loader i{display:block;width:190px;height:2px;background:#fff3;margin:14px auto 0;overflow:hidden}.loader i:after{content:'';display:block;height:100%;background:#ffda93;transform-origin:left;animation:loading 1.6s both}.ready .loader i:after{animation:finish 2.6s ease-out both}
-#skip{position:absolute;bottom:3.2%;right:4%;z-index:2;color:#ffffffca;font-size:12px;gap:9px;padding:6px 12px;border-radius:20px}#skip:hover{background:#fff2}#skip svg{width:15px}
-@keyframes arrive{from{opacity:0;transform:scale(1.07);filter:blur(8px)}}@keyframes loading{from{transform:scaleX(.03)}to{transform:scaleX(.62)}}@keyframes finish{from{transform:scaleX(.62)}to{transform:scaleX(1)}}@keyframes reveal{0%{background-color:#0b1925}65%{opacity:1}100%{opacity:0}}
+#intro{position:fixed;inset:0;z-index:10;background:#030a17;color:#fff8e7;overflow:hidden}
+#intro.launching{background:transparent}
+#introScene{position:absolute;cursor:default;pointer-events:none}
+.film-title{position:absolute;left:27%;top:50%;transform:translate(-50%,-50%);width:max-content;text-align:center;transition:opacity .55s,filter .6s,translate .7s}
+.launching .film-title{opacity:0;filter:blur(9px);translate:0 -15px;pointer-events:none}
+.film-title strong{display:block;font:500 clamp(38px,5.65vw,102px)/1.45 'STSong','SimSun',serif;letter-spacing:.22em;padding-left:.22em;text-shadow:0 0 34px #a2d8ff52;animation:arrive 1.15s ease-out both}
+.film-title small,.film-title span{display:flex;justify-content:center;align-items:center;gap:14px;font:500 clamp(10px,.88vw,14px) Georgia,serif;letter-spacing:.38em;padding-left:.38em;color:#ffdda2}
+.film-title span{font:500 clamp(13px,1.1vw,19px) 'STSong','SimSun',serif;letter-spacing:.65em;padding-left:.65em}
+.film-title span:before,.film-title span:after{content:'';width:clamp(32px,4vw,80px);height:1px;background:#ffe6ae80}
+.coordinates{font:clamp(10px,1vw,13px) 'Consolas',monospace;white-space:pre;color:#c0d9ee;letter-spacing:.1em;margin:clamp(18px,5vh,54px) auto 18px}
+.loader{height:44px;letter-spacing:.24em;font-size:12px;color:#fff8e5}.loader i{display:block;width:166px;height:2px;background:#fff3;margin:12px auto;overflow:hidden}.loader i:after{content:'';display:block;height:100%;background:#ffda93;animation:loading 1.35s ease-in-out infinite}
+#skip{display:none;margin:auto;color:#152237;font-size:14px;font-weight:600;letter-spacing:.14em;gap:18px;padding:0 24px;height:44px;border-radius:24px;background:#f7dfaf;box-shadow:0 0 32px #eab65a24}#skip:hover{background:#fff0ce}#skip svg{width:18px}
+#intro.ready .loader{display:none}#intro.ready #skip{display:flex}
+@keyframes arrive{from{opacity:0;transform:scale(1.09);filter:blur(8px)}}@keyframes loading{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+@media(max-aspect-ratio:23/20){.film-title{top:73%;left:50%}.film-title strong{font-size:clamp(35px,9vmin,68px)}.coordinates{margin:3vh auto 14px}}
+@media(max-height:460px){.coordinates{margin:10px auto}.film-title strong{font-size:32px}#skip,.loader{height:35px}}
+.in-flight>:not(#sky,#view,#atmosphere){visibility:hidden}
 .opening>:not(#intro,#sky,#view){visibility:hidden}.walking :is(header,.tools,.detail,.rail,.hint,nav,#labels,#walk),.walking:not(.show-time) .clock,body:not(.walking) .walk-ui{display:none}
 #walk{position:fixed;right:32px;top:144px;background:#106d70;color:white;gap:8px;height:40px;border-radius:14px;padding:0 17px;font-weight:600;box-shadow:0 3px 13px #16383b28}#walk:hover{background:#12585c}
 .walk-ui{position:fixed;inset:0;pointer-events:none;color:white;background:linear-gradient(#0c22343d,transparent 19%,transparent 75%,#07182752)}
@@ -49,7 +56,7 @@
 #stick{display:none;position:absolute;left:30px;bottom:40px;width:108px;height:108px;border-radius:50%;place-items:center;background:#14334144;backdrop-filter:blur(3px);border:2px solid #ffffff91}#stick span{width:42px;height:42px;border-radius:50%;background:#ffffffda;box-shadow:0 2px 14px #1234}
 @media(max-width:1100px){#walk{top:128px;right:18px}}
 @media(pointer:coarse),(max-width:760px){#stick{display:grid}.walk-guide{bottom:42px;left:auto;right:20px;transform:none;font-size:12px;padding:10px 14px}.walk-guide span{display:none}.walk-guide i{display:block}.walk-top{left:14px;right:14px;top:15px;gap:6px}.walk-ui button{font-size:13px;height:39px;padding:0 12px}.walk-ui #returnGate{width:39px}#walk{top:112px;right:17px;height:35px;font-size:12px;padding:0 15px}}
-@media(max-height:540px){#walk{top:108px;right:12px}#stick{bottom:14px;left:15px;width:92px;height:92px}.loader{bottom:13%}.loader i{margin-top:5px}#skip{bottom:0}}
+@media(max-height:540px){#walk{top:108px;right:12px}#stick{bottom:14px;left:15px;width:92px;height:92px}}
 #atmosphere{pointer-events:none}
 .weather{grid-column:1/-1;display:flex;justify-content:space-between;border-top:1px solid #7796a83d;margin-top:6px;padding-top:6px}
 .weather button{flex:1;flex-direction:column;font-size:11px;min-width:0;height:46px;gap:3px;padding:3px 0;border-radius:9px}
@@ -60,14 +67,20 @@
 #tiltPanel output{font-weight:700;font-variant-numeric:tabular-nums}#tilt{width:100%;accent-color:#147d80;margin:3px 0;cursor:pointer;grid-column:1/-1}#tiltPanel div{grid-column:1/-1;display:flex;justify-content:space-between;opacity:.77;font-size:11px}
 @media(max-width:760px),(max-height:540px){.weather{padding:4px 0;margin-top:3px}.weather button{height:37px;min-width:0;gap:1px;font-size:10px}.weather svg{width:16px;height:16px}#tiltToggle{font-size:12px}}
 @media(max-height:390px){.rail{flex-direction:row;bottom:58px;right:10px}.rail #compass{height:34px}#tiltPanel{right:0;bottom:calc(100% + 6px)}}
-@media(prefers-reduced-motion:reduce){#intro *{animation:none!important}}
+.clock{grid-template-columns:auto 1fr auto auto}.clock #realTime{min-width:34px}
+@media(max-width:390px){.clock{gap:0 4px}.clock #period{display:none}.clock{grid-template-columns:auto 1fr auto}}
+@media(prefers-reduced-motion:reduce){#intro *,#intro *:after{animation:none!important;transition:none!important}}
 </style>
 </head>
-<body class="opening walking">
+<body class="opening">
 <section id="intro" aria-label="校园开场">
-  <div class="film-title"><small>LINGXI HIGH SCHOOL</small><strong>灵溪中学</strong><span>三禾高中</span></div>
-  <div class="loader">正在载入校园<i></i></div>
-  <button id="skip">跳过片头<svg viewBox="0 0 24 24"><path d="M4 5l12 7-12 7zM20 5v14"/></svg></button>
+  <canvas id="introScene" aria-hidden="true"></canvas>
+  <div class="film-title">
+    <small>LINGXI HIGH SCHOOL</small><strong>灵溪中学</strong><span>三禾高中</span>
+    <p class="coordinates"></p>
+    <div class="loader" role="status">正在加载校园<i></i></div>
+    <button id="skip" disabled>点击进入校园<svg viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></button>
+  </div>
 </section>
 <canvas id="sky" aria-hidden="true"></canvas>
 <main id="view" aria-label="灵溪中学三维沙盘"></main>
@@ -81,7 +94,7 @@
 </aside>
 <section class="panel clock" id="climate" aria-label="时辰与天气">
 <button id="cycle" title="播放一天" aria-label="播放一天" aria-pressed="false"><svg viewBox="0 0 24 24"><path class="play" d="M6 3l15 9L6 21z"/><path class="pause" d="M5 4h5v16H5zM14 4h5v16h-5z"/></svg></button>
-<output id="readout" for="time">15:00</output><span id="period">午后</span>
+<output id="readout" for="time">--:--</output><span id="period">北京时间</span><button id="realTime" class="live" type="button" title="跟随北京时间">实时</button>
 <input id="time" aria-label="校园时间" type="range" min="0" max="1440" step="1" value="900">
 <div class="ticks"><button data-hour="0">00</button><button data-hour="6">06</button><button data-hour="12">12</button><button data-hour="18">18</button><button data-hour="24">24</button></div>
 <div class="weather" role="group" aria-label="模拟天气">

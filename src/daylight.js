@@ -92,7 +92,21 @@ export function createDaylight(scene,renderer,setNight,render,mist,weather) {
   key.shadow.normalBias=.64;
   key.shadow.bias=-.00026;
   scene.add(key,fill);
-  let timer=0,lastYaw,lastPitch,skyState;
+  let timer=0,lastYaw,lastPitch,skyState,followClock=true;
+  const realTime=document.getElementById('realTime');
+  const beijing=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  function realMinutes() {
+    const parts=beijing.formatToParts(new Date());
+    return Number(parts.find(part=>part.type==='hour').value)*60+Number(parts.find(part=>part.type==='minute').value);
+  }
+  function syncRealTime() {
+    if(!followClock) return;
+    const minutes=realMinutes();
+    if(Number(slider.value)!==minutes||!realTime.classList.contains('live')) {
+      slider.value=minutes;
+      refresh();
+    }
+  }
   function orient(view) {
     if(lastYaw===view?.rotation.y&&lastPitch===view?.rotation.x) return;
     lastYaw=view?.rotation.y;
@@ -109,6 +123,9 @@ export function createDaylight(scene,renderer,setNight,render,mist,weather) {
     const label=hour<5||hour>=22?'深夜':hour<7?'日出':hour<11?'上午':hour<13?'正午':hour<17?'午后':hour<19?'日落':'夜晚';
     document.getElementById('readout').textContent=clock(minutes);
     document.getElementById('walkReadout').textContent=clock(minutes);
+    realTime.textContent=followClock?'实时':'手动';
+    realTime.classList.toggle('live',followClock);
+    realTime.setAttribute('aria-pressed',followClock);
     mist.color.copy(interpolate(0x17294a,0xd5edf4,day).lerp(new THREE.Color(0xffbd96),twilight));
     const climate=weather.apply(day);
     document.getElementById('period').textContent=label;
@@ -138,11 +155,17 @@ export function createDaylight(scene,renderer,setNight,render,mist,weather) {
     toggle.title=play?'暂停时间':'播放一天';
     toggle.setAttribute('aria-label',toggle.title);
   }
-  toggle.onclick=()=>cycle(!timer);
-  slider.oninput=()=>{cycle(false);refresh();};
+  toggle.onclick=()=>{followClock=false;cycle(!timer);refresh();};
+  slider.oninput=()=>{followClock=false;cycle(false);refresh();};
   for(const preset of document.querySelectorAll('[data-hour]')) preset.onclick=()=>{
-    cycle(false);slider.value=Number(preset.dataset.hour)*60;refresh();
+    followClock=false;cycle(false);slider.value=Number(preset.dataset.hour)*60;refresh();
   };
-  document.addEventListener('visibilitychange',()=>{if(document.hidden) cycle(false);});
+  realTime.onclick=()=>{cycle(false);followClock=true;syncRealTime();};
+  slider.value=realMinutes();
+  function scheduleMinute() {
+    setTimeout(()=>{syncRealTime();scheduleMinute();},60000-Date.now()%60000);
+  }
+  scheduleMinute();
+  document.addEventListener('visibilitychange',()=>{if(document.hidden) cycle(false);else syncRealTime();});
   return {refresh,orient};
 }

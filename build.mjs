@@ -11,7 +11,7 @@ const watchMode = process.argv.includes('--watch');
 const serveMode = process.argv.includes('--serve') || watchMode;
 const PORT = 5173;
 
-const options = { entryPoints: ['src/main.js'], bundle: true, minify: true, write: false, target: 'es2020', logLevel: 'silent' };
+const options = { entryPoints: ['src/main.js'], bundle: true, minify: true, write: false, target: 'es2020', logLevel: 'silent', loader: {'.jpg':'dataurl'} };
 
 async function emit() {
   const started = performance.now();

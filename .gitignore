@@ -1,11 +1,7 @@
 node_modules/
-.qa/profile*/
-.qa/tmp/
-.qa/angles/
-.qa/baseline-*/
-.qa/crops/
+
+# Local browser profiles, caches and QA outputs
+/.qa/
 
 # Local campus promo videos and production assets
 /*.mp4
-/.qa/film/
-/.qa/fpv/

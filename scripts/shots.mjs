@@ -50,6 +50,7 @@ const SHOTS = [
   { name: '22-weather-fog', walk: true, weather: 'fog' },
   { name: '23-weather-snow', walk: true, weather: 'snow', hour: 18, viewport: {width:390,height:844,deviceScaleFactor:1,mobile:true} },
   { name: '24-weather-night', preset: 0, weather: 'rain', hour: 0, viewport: {width:390,height:844,deviceScaleFactor:1,mobile:true} },
+  { name: '25-intro', intro: true },
 ];
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -132,8 +133,19 @@ try {
   await sleep(3000); // 首帧构建 + 阴影烘焙
   const blank = await client.eval('document.getElementById("message").textContent');
   if (blank) throw new Error('场景未就绪：' + blank + (client.logs.length ? '\n' + client.logs.join('\n') : ''));
+  if (selected.some(shot => shot.intro)) {
+    await client.send('Emulation.setDeviceMetricsOverride', DESKTOP);
+    const image = await settledScreenshot(client);
+    await writeFile(resolve(OUT_DIR, '25-intro.png'), Buffer.from(image, 'base64'));
+    console.log('  ✓ 25-intro.png');
+  }
+  await client.eval('document.getElementById("skip").click(); true');
+  await sleep(400);
+  if (!await client.eval('document.getElementById("intro").hidden')) throw new Error('未进入校园总览');
+  await client.eval(`const slider=document.getElementById('time');slider.value=900;slider.dispatchEvent(new Event('input'));true`);
 
   for (const shot of selected) {
+    if (shot.intro) continue;
     await client.send('Emulation.setDeviceMetricsOverride', shot.viewport ?? DESKTOP);
     await sleep(400);
     const action = shot.walk ? 'document.getElementById("walk").click()' : shot.plan ? 'document.getElementById("plan").click()' : `document.querySelectorAll('nav button')[${shot.preset}].click()`;

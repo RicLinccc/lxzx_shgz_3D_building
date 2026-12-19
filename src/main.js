@@ -5,9 +5,12 @@ import { createDaylight } from './daylight.js';
 import { createWalk } from './walk.js';
 import { createWeather } from './weather.js';
 import { createOrbitMotion } from './orbitMotion.js';
+import { createIntro } from './intro.js';
 
 const byId = name => document.getElementById(name);
 const message = byId('message');
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+const intro=createIntro(reduce);
 const places = [
   ['校园总览',558,296,0,0,-.26,.79,'M3 8 12 3l9 5v9l-9 5-9-5zM3 8l9 5 9-5M12 13v9'],
   ['教学区',610,256,44,515,-.36,.58,'M2 8 12 3l10 5-10 5zM6 11v6q6 5 12 0v-6M22 8v8'],
@@ -84,10 +87,12 @@ function start() {
   details.onchange=()=>focus(Number(details.value));
   const needle=byId('compass').querySelector('svg');
   let selected=0, overhead=false, animation=0, frame=0, manual=false;
-  let walking=true,opening=true,started=0,previous=0,lastTraffic=0,elapsed=0;
-  const reduce=matchMedia('(prefers-reduced-motion: reduce)');
-  const walk=createWalk(renderer.domElement,ground,()=>focus(0),render);
-  const intro=byId('intro');
+  let walking=false,opening=true,previous=0,lastTraffic=0,elapsed=0;
+  let landing=0,flight=null,firstFrame=true;
+  const walk=createWalk(renderer.domElement,ground,switchWalkToOverview,render);
+  const descent=camera.clone(),flightView=walk.camera.clone();
+  const flightMist=aerialMist.clone();
+  flightMist.color=mist.color;
   const tilt=byId('tilt'),tiltPanel=byId('tiltPanel');
   let tiltYaw=null;
   function showTilt(visible) {
@@ -124,40 +129,109 @@ function start() {
     showTilt(false);
     weather.invalidate();
     walk.enable(enabled&&!opening);
-    controls.enabled=!enabled;
+    controls.enabled=!enabled&&!opening&&!flight;
     scene.fog=enabled?mist:aerialMist;
     document.body.classList.toggle('walking',enabled);
     document.body.classList.remove('show-time');
     byId('walkTime').setAttribute('aria-expanded','false');
     render();
   }
-  function finishIntro() {
-    if(!opening) return;
-    opening=false;
-    document.body.classList.remove('opening');
-    intro.hidden=true;
-    walk.home();walk.enable(true);
-    render();
+  byId('map').onclick=switchWalkToOverview;
+  function switchWalkToOverview() {
+    switchView(false);
   }
-  byId('skip').onclick=finishIntro;
-  byId('map').onclick=()=>focus(0);
-  byId('walk').onclick=()=>{stop();mode(true);walk.home();};
+  byId('walk').onclick=()=>switchView(true);
+  function switchView(toWalk) {
+    if(opening||flight||walking===toWalk) return;
+    stop();
+    if(toWalk) walk.home();
+    if(!reduce.matches) {
+      flight={toWalk,start:performance.now(),duration:toWalk?2400:2000};
+      document.body.classList.add('in-flight');
+    }
+    mode(toWalk&&!flight);
+    if(!toWalk) focus(0,false,true);
+  }
+  function flightCamera(time) {
+    const {toWalk,start,duration}=flight;
+    const elapsed=reduce.matches?1:THREE.MathUtils.clamp((time-start)/duration,0,1);
+    const view=orbit.camera;
+    if(elapsed===1) {
+      flight=null;
+      document.body.classList.remove('in-flight');
+      mode(toWalk);
+      return toWalk?walk.camera:view;
+    }
+    const {smootherstep:smooth,lerp}=THREE.MathUtils;
+    const progress=toWalk?1-elapsed:elapsed;
+    const pull=smooth(progress,.08,.98);
+    const halfHeight=view.top/view.zoom;
+    const perspectiveDistance=halfHeight/Math.tan(THREE.MathUtils.degToRad(walk.camera.fov/2));
+    flightView.copy(walk.camera);
+    let depth;
+    if(toWalk) {
+      const align=smooth(progress,.4,1);
+      const yaw=Math.atan2(Math.sin(orbit.yaw.value),Math.cos(orbit.yaw.value))*align;
+      const gatePitch=Math.PI/2+walk.camera.rotation.x;
+      const pitch=lerp(lerp(gatePitch,Math.PI/4,smooth(progress,0,.54)),orbit.pitch.value,align);
+      const gateDistance=64;
+      const target=walk.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(gateDistance).add(walk.camera.position);
+      target.lerp(orbit.target,smooth(progress,.28,.95));
+      const distance=gateDistance*(perspectiveDistance/gateDistance)**smooth(progress,0,.94);
+      const flatten=smooth(progress,.62,1);
+      const clearance=Math.max(0,180-perspectiveDistance)*Math.sin(Math.PI*progress)**2;
+      depth=distance*(orbitRadius/perspectiveDistance)**flatten+clearance;
+      flightView.position.setFromSphericalCoords(depth,pitch,yaw).add(target);
+      flightView.lookAt(target);
+      flightView.fov=THREE.MathUtils.radToDeg(2*Math.atan(halfHeight/perspectiveDistance*(perspectiveDistance/orbitRadius)**flatten));
+    } else {
+      const distance=lerp(perspectiveDistance,orbitRadius,smooth(progress,.48,1));
+      depth=distance*pull;
+      flightView.quaternion.slerp(view.quaternion,smooth(progress,0,.73));
+      flightView.position.lerp(orbit.target,pull);
+      flightView.position.y+=95*smooth(progress,0,.38)*(1-pull);
+      flightView.position.addScaledVector(view.position.clone().sub(orbit.target).normalize(),depth);
+      flightView.fov=THREE.MathUtils.radToDeg(2*Math.atan(halfHeight/distance));
+    }
+    flightView.near=Math.max(.12,depth-2200);
+    flightView.far=depth+3000;
+    flightView.updateProjectionMatrix();
+    const haze=smooth(progress,.03,.55);
+    flightMist.near=depth+lerp(0,aerialMist.near-orbitRadius,haze);
+    flightMist.far=depth+lerp(1.65/mist.density,aerialMist.far-orbitRadius,haze);
+    scene.fog=flightMist;
+    render();
+    return flightView;
+  }
+  function landingCamera() {
+    descent.copy(orbit.camera);
+    descent.position.setFromSphericalCoords(orbitRadius,orbit.pitch.value*landing,orbit.yaw.value).add(orbit.target);
+    descent.lookAt(orbit.target);
+    descent.zoom*=.38**(1-landing);
+    descent.updateProjectionMatrix();
+    return descent;
+  }
   byId('returnGate').onclick=walk.home;
   byId('walkTime').onclick=()=>{
     const expanded=document.body.classList.toggle('show-time');
     byId('walkTime').setAttribute('aria-expanded',expanded);
   };
   addEventListener('keydown',event=>{
-    if(opening&&['Escape','Space','Enter'].includes(event.code)) {event.preventDefault();finishIntro();}
+    if(opening&&['Escape','Space','Enter'].includes(event.code)) {event.preventDefault();intro.enter();}
   });
   function tick(time) {
     const delta=previous?Math.min(.1,(time-previous)/1000):0;
     previous=time;
-    if(opening&&started) {
-      const progress=Math.min(1,(time-started)/3500);
-      walk.camera.position.z=244+10*(1-progress)**2;
-      if(progress>=1||reduce.matches) finishIntro();
-      render();
+    if(opening) {
+      landing=intro.tick(time);
+      if(landing>0) render();
+      if(landing===1) {
+        opening=false;
+        controls.enabled=true;
+        document.body.classList.remove('opening');
+      }
+      requestAnimationFrame(tick);
+      return;
     }
     if(walk.tick(delta)) render();
     weather.draw(time,walking,reduce.matches);
@@ -186,23 +260,23 @@ function start() {
   });
   function draw(time) {
     frame=0;
-    if(!walking&&orbit.update(time,reduce.matches)) render();
-    const view=orbit.camera;
-    sky.orient(walking?walk.camera:null);
-    const nearHorizon=!walking&&Math.cos(orbit.pitch.value)*orbitRadius<view.top/view.zoom;
+    if(!walking&&!flight&&orbit.update(time,reduce.matches)) render();
+    const view=walking?walk.camera:flight?flightCamera(time):opening?landingCamera():orbit.camera;
+    sky.orient(view.isPerspectiveCamera?view:null);
+    const nearHorizon=view===orbit.camera&&Math.cos(orbit.pitch.value)*orbitRadius<view.top/view.zoom;
     if(nearHorizon) {
       const horizon=50+50*orbit.target.y*view.zoom/view.top;
       const groundColor=mist.color.clone().multiplyScalar(.51).getHexString();
       const foreground=mist.color.clone().multiplyScalar(.28).getHexString();
       byId('view').style.background=`linear-gradient(transparent ${horizon}%,#${groundColor} ${horizon}%,#${foreground} 100%)`;
     } else if(byId('view').style.background) byId('view').style.background='';
-    renderer.render(scene,walking?walk.camera:view);
-    if(opening&&!started) {
-      started=performance.now();
-      intro.classList.add('ready');
+    renderer.render(scene,view);
+    if(firstFrame) {
+      firstFrame=false;
       message.textContent='';
+      intro.campusReady();
     }
-    if(walking) return;
+    if(walking||opening||flight) return;
     needle.style.transform=`rotate(${orbit.yaw.value}rad)`;
     const visible=[];
     const order=[selected,...places.map((_,index)=>index).filter(index=>index&&index!==selected)];
@@ -236,7 +310,7 @@ function start() {
     stop();
     tiltYaw=null;
     showTilt(false);
-    if(walking) {finishIntro();mode(false);instant=true;}
+    if(walking) {mode(false);instant=true;}
     manual=false;
     selected=index;
     details.value=index>=10||index===6?String(index):'';
@@ -281,6 +355,7 @@ function start() {
     animate(begin);
   }
   function resize() {
+    if(opening) intro.resize();
     const oldTop=camera.top;
     renderer.setPixelRatio(Math.min(devicePixelRatio,2));
     renderer.setSize(innerWidth,innerHeight);
@@ -303,7 +378,7 @@ function start() {
   };
   byId('plan').onclick=()=>focus(0,!overhead);
   byId('compass').onclick=()=>focus(0);
-  renderer.domElement.ondblclick=()=>{if(!walking) focus(0);};
+  renderer.domElement.ondblclick=()=>{if(controls.enabled) focus(0);};
   byId('full').hidden=!document.fullscreenEnabled;
   byId('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
   document.addEventListener('fullscreenchange',()=>byId('full').setAttribute('aria-pressed',!!document.fullscreenElement));
@@ -314,7 +389,7 @@ function start() {
     camera.updateProjectionMatrix();
     render();
   };
-  mode(true);
+  mode(false);
   resize();
   requestAnimationFrame(tick);
 }

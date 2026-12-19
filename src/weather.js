@@ -8,7 +8,7 @@ const climates={
   snow:   {cover:.84, direct:.28, ambient:1.1, density:.0042,  near:-275, far:1150, haze:0xc1d4e5}
 };
 
-function cloudTexture() {
+export function cloudTexture() {
   const canvas=document.createElement('canvas');
   canvas.width=512;canvas.height=256;
   const brush=canvas.getContext('2d');

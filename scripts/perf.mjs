@@ -64,14 +64,21 @@ try {
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await send('Page.addScriptToEvaluateOnNewDocument', { source: HOOK });
   await send('Page.reload');
-  await sleep(4000);
-  await evaluate('document.getElementById("map").click(); true');
-  await sleep(1000);
+  const deadline = Date.now() + 20000;
+  while (!await evaluate('!!window.__gpu && document.getElementById("skip")?.disabled === false')) {
+    if (Date.now() > deadline) throw new Error('校园首帧未就绪');
+    await sleep(200);
+  }
+  await evaluate('document.getElementById("skip").click(); true');
+  const nextFrame = 'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))';
+  await evaluate(nextFrame);
+  if (!await evaluate('document.getElementById("intro").hidden')) throw new Error('尚未进入总览');
 
   // 静止时不渲染（按需绘制），这里手动触发一次单帧。
   await evaluate('window.__gpu.calls = 0; window.__gpu.triangles = 0; window.__gpu.instances = 0; document.getElementById("plus").click(); true');
-  await sleep(400);
+  await evaluate(nextFrame);
   const frame = await evaluate('window.__gpu');
+  if (!frame?.calls) throw new Error('没有采集到总览绘制调用');
   const heap = await evaluate('performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null');
   const nav = await evaluate(`(() => { const e = performance.getEntriesByType('navigation')[0]; return { domReady: Math.round(e.domContentLoadedEventEnd - e.startTime), load: Math.round(e.loadEventEnd - e.startTime) }; })()`);
 
