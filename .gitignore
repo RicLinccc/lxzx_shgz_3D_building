@@ -4,3 +4,8 @@ node_modules/
 .qa/angles/
 .qa/baseline-*/
 .qa/crops/
+
+# Local campus promo videos and production assets
+/*.mp4
+/.qa/film/
+/.qa/fpv/

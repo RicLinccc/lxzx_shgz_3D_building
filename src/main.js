@@ -4,6 +4,7 @@ import { buildCampus } from './campus.js';
 import { createDaylight } from './daylight.js';
 import { createWalk } from './walk.js';
 import { createWeather } from './weather.js';
+import { createOrbitMotion } from './orbitMotion.js';
 
 const byId = name => document.getElementById(name);
 const message = byId('message');
@@ -60,6 +61,7 @@ function start() {
   controls.maxZoom=16;
   controls.rotateSpeed=.65;
   controls.zoomSpeed=1.3;
+  const orbit=createOrbitMotion(controls,orbitRadius);
   const {bounds,setNight,ground,traffic}=buildCampus(scene);
   const mist=new THREE.FogExp2(0xd4e5eb,.00165);
   // 正交相机横向恒为 1200 单位（left/right=∓600），纵向随窗口比例变化。
@@ -182,30 +184,32 @@ function start() {
     byId('labels').append(marker);
     return {marker,point:new THREE.Vector3(index===1?136:left-564,height,depth-290)};
   });
-  function draw() {
+  function draw(time) {
     frame=0;
+    if(!walking&&orbit.update(time,reduce.matches)) render();
+    const view=orbit.camera;
     sky.orient(walking?walk.camera:null);
-    const nearHorizon=!walking&&Math.cos(controls.getPolarAngle())*orbitRadius<camera.top/camera.zoom;
+    const nearHorizon=!walking&&Math.cos(orbit.pitch.value)*orbitRadius<view.top/view.zoom;
     if(nearHorizon) {
-      const horizon=50+50*controls.target.y*camera.zoom/camera.top;
+      const horizon=50+50*orbit.target.y*view.zoom/view.top;
       const groundColor=mist.color.clone().multiplyScalar(.51).getHexString();
       const foreground=mist.color.clone().multiplyScalar(.28).getHexString();
       byId('view').style.background=`linear-gradient(transparent ${horizon}%,#${groundColor} ${horizon}%,#${foreground} 100%)`;
     } else if(byId('view').style.background) byId('view').style.background='';
-    renderer.render(scene,walking?walk.camera:camera);
+    renderer.render(scene,walking?walk.camera:view);
     if(opening&&!started) {
       started=performance.now();
       intro.classList.add('ready');
       message.textContent='';
     }
     if(walking) return;
-    needle.style.transform=`rotate(${controls.getAzimuthalAngle()}rad)`;
+    needle.style.transform=`rotate(${orbit.yaw.value}rad)`;
     const visible=[];
     const order=[selected,...places.map((_,index)=>index).filter(index=>index&&index!==selected)];
     for(const index of order) {
       if(!markers[index]) continue;
       const {marker,point}=markers[index];
-      const coords=point.clone().project(camera);
+      const coords=point.clone().project(view);
       const left=(coords.x+1)*innerWidth/2, top=(1-coords.y)*innerHeight/2;
       // 先显示再量真实尺寸，避免固定像素阈值在窄屏上把标签大面积误判为重叠
       marker.hidden=false;
@@ -260,16 +264,17 @@ function start() {
       target.addScaledVector(new THREE.Vector3(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch)),offset);
     }
     const begin=performance.now();
-    const initial=controls.target.clone(),angle=controls.getAzimuthalAngle(),polar=controls.getPolarAngle(),initialZoom=camera.zoom;
+    const initial=orbit.target.clone(),angle=orbit.yaw.value,polar=orbit.pitch.value,initialZoom=orbit.camera.zoom;
     const delta=Math.atan2(Math.sin(yaw-angle),Math.cos(yaw-angle));
     function animate(time) {
-      const progress=instant||matchMedia('(prefers-reduced-motion: reduce)').matches?1:Math.min(1,(time-begin)/790);
-      const ease=progress*progress*(3-2*progress);
+      const progress=instant||reduce.matches?1:THREE.MathUtils.clamp((time-begin)/790,0,1);
+      const ease=THREE.MathUtils.smootherstep(progress,0,1);
       controls.target.lerpVectors(initial,target,ease);
       camera.position.setFromSphericalCoords(orbitRadius,polar+(pitch-polar)*ease,angle+delta*ease).add(controls.target);
       camera.zoom=initialZoom*(zoom/initialZoom)**ease;
       camera.updateProjectionMatrix();
       controls.update();
+      orbit.update(time,true);
       render();
       animation=progress<1?requestAnimationFrame(animate):0;
     }
