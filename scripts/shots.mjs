@@ -51,6 +51,7 @@ const SHOTS = [
   { name: '23-weather-snow', walk: true, weather: 'snow', hour: 18, viewport: {width:390,height:844,deviceScaleFactor:1,mobile:true} },
   { name: '24-weather-night', preset: 0, weather: 'rain', hour: 0, viewport: {width:390,height:844,deviceScaleFactor:1,mobile:true} },
   { name: '25-intro', intro: true },
+  { name: '26-main-dusk', detail: '综合楼', weather: 'clear', hour: 18, rotate: -148 },
 ];
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -173,6 +174,12 @@ try {
       return true;
     })()`);
     await sleep(900);
+    if (shot.rotate) {
+      for (const [type,offset] of [['mousePressed',0],['mouseMoved',shot.rotate],['mouseReleased',shot.rotate]]) {
+        await client.send('Input.dispatchMouseEvent',{type,x:800+offset,y:500,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1});
+      }
+      await sleep(500);
+    }
     if (shot.zoomOut) await client.eval(`for(let step=0;step<${shot.zoomOut};step++) document.getElementById('minus').click(); true`);
     const data = await settledScreenshot(client);
     await writeFile(resolve(OUT_DIR, shot.name + '.png'), Buffer.from(data, 'base64'));

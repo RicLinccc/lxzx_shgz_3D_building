@@ -91,7 +91,20 @@ export function createDaylight(scene,renderer,setNight,render,mist,weather) {
   key.shadow.mapSize.setScalar(Math.min(renderer.capabilities.maxTextureSize,innerWidth<750?1024:2048));
   key.shadow.normalBias=.64;
   key.shadow.bias=-.00026;
-  scene.add(key,fill);
+  scene.add(key,fill,key.target);
+  const sunOffset=new THREE.Vector3();
+  function follow(point) {
+    const span=point?68:635;
+    if(point) key.target.position.copy(point);
+    else key.target.position.set(0,0,0);
+    key.position.copy(sunOffset).add(key.target.position);
+    const camera=key.shadow.camera;
+    Object.assign(camera,{left:-span,right:span,top:span,bottom:-span});
+    camera.updateProjectionMatrix();
+    key.shadow.normalBias=point?.052:.64;
+    key.shadow.bias=point?-.000025:-.00026;
+    renderer.shadowMap.needsUpdate=true;
+  }
   let timer=0,lastYaw,lastPitch,skyState,followClock=true;
   const realTime=document.getElementById('realTime');
   const beijing=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -132,6 +145,8 @@ export function createDaylight(scene,renderer,setNight,render,mist,weather) {
     slider.setAttribute('aria-valuetext',`${clock(minutes)} ${label}`);
     document.body.classList.toggle('night',day<.45);
     key.position.set(Math.cos(phase)*(altitude<0?-1:1),Math.max(.14,Math.abs(altitude)),.47).setLength(1050);
+    sunOffset.copy(key.position);
+    key.position.add(key.target.position);
     key.color.copy(interpolate(0x92bcff,0xfff4de,day).lerp(new THREE.Color(0xff9851),twilight));
     key.intensity=(.52+day*1.77)*(.28+.72*smooth(Math.abs(altitude),0,.42))*smooth(Math.abs(altitude),0,.06);
     fill.color.copy(interpolate(0x8caee9,0xf5faff,day));
@@ -167,5 +182,5 @@ export function createDaylight(scene,renderer,setNight,render,mist,weather) {
   }
   scheduleMinute();
   document.addEventListener('visibilitychange',()=>{if(document.hidden) cycle(false);else syncRealTime();});
-  return {refresh,orient};
+  return {refresh,orient,follow};
 }

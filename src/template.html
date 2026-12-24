@@ -45,17 +45,15 @@
 @keyframes arrive{from{opacity:0;transform:scale(1.09);filter:blur(8px)}}@keyframes loading{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
 @media(max-aspect-ratio:23/20){.film-title{top:73%;left:50%}.film-title strong{font-size:clamp(35px,9vmin,68px)}.coordinates{margin:3vh auto 14px}}
 @media(max-height:460px){.coordinates{margin:10px auto}.film-title strong{font-size:32px}#skip,.loader{height:35px}}
-.in-flight>:not(#sky,#view,#atmosphere){visibility:hidden}
 .opening>:not(#intro,#sky,#view){visibility:hidden}.walking :is(header,.tools,.detail,.rail,.hint,nav,#labels,#walk),.walking:not(.show-time) .clock,body:not(.walking) .walk-ui{display:none}
 #walk{position:fixed;right:32px;top:144px;background:#106d70;color:white;gap:8px;height:40px;border-radius:14px;padding:0 17px;font-weight:600;box-shadow:0 3px 13px #16383b28}#walk:hover{background:#12585c}
 .walk-ui{position:fixed;inset:0;pointer-events:none;color:white;background:linear-gradient(#0c22343d,transparent 19%,transparent 75%,#07182752)}
-.walk-ui button,#stick{pointer-events:auto;touch-action:none}.walk-ui button,.walk-guide,#stick{background:#102b3ed9;border:1px solid #ffffff42;backdrop-filter:blur(15px);box-shadow:0 4px 14px #081f3220;border-radius:24px}
+.walk-ui button,#stick{pointer-events:auto;touch-action:none}.walk-ui button,#stick{background:#102b3ed9;border:1px solid #ffffff42;backdrop-filter:blur(15px);box-shadow:0 4px 14px #081f3220;border-radius:24px}
 .walk-ui button{height:44px;padding:0 17px;gap:8px;font-weight:600}.walk-ui button:hover{background:#214956}.walk-ui svg{width:18px}.walk-top{position:absolute;left:30px;right:30px;top:26px;display:flex;align-items:center;gap:10px}
 .walk-ui #map{margin-left:auto;background:#f4faf9ee;color:#17404a}.walk-ui #map:hover{background:white}.walk-ui #walkTime{font-variant-numeric:tabular-nums}.walk-ui #walkTime svg{color:#ffd383}.walk-ui #returnGate{padding:0;width:44px}
-.walk-guide{position:absolute;bottom:30px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:17px;font-size:13px;white-space:nowrap;padding:11px 21px}.walk-guide b{font-weight:600;letter-spacing:1px;color:#ffdfa6}.walk-guide i{font-style:normal;display:none}
 #stick{display:none;position:absolute;left:30px;bottom:40px;width:108px;height:108px;border-radius:50%;place-items:center;background:#14334144;backdrop-filter:blur(3px);border:2px solid #ffffff91}#stick span{width:42px;height:42px;border-radius:50%;background:#ffffffda;box-shadow:0 2px 14px #1234}
 @media(max-width:1100px){#walk{top:128px;right:18px}}
-@media(pointer:coarse),(max-width:760px){#stick{display:grid}.walk-guide{bottom:42px;left:auto;right:20px;transform:none;font-size:12px;padding:10px 14px}.walk-guide span{display:none}.walk-guide i{display:block}.walk-top{left:14px;right:14px;top:15px;gap:6px}.walk-ui button{font-size:13px;height:39px;padding:0 12px}.walk-ui #returnGate{width:39px}#walk{top:112px;right:17px;height:35px;font-size:12px;padding:0 15px}}
+@media(pointer:coarse),(max-width:760px){#stick{display:grid}.walk-top{left:14px;right:14px;top:15px;gap:6px}.walk-ui button{font-size:13px;height:39px;padding:0 12px}.walk-ui #returnGate{width:39px}#walk{top:112px;right:17px;height:35px;font-size:12px;padding:0 15px}}
 @media(max-height:540px){#walk{top:108px;right:12px}#stick{bottom:14px;left:15px;width:92px;height:92px}}
 #atmosphere{pointer-events:none}
 .weather{grid-column:1/-1;display:flex;justify-content:space-between;border-top:1px solid #7796a83d;margin-top:6px;padding-top:6px}
@@ -70,6 +68,48 @@
 .clock{grid-template-columns:auto 1fr auto auto}.clock #realTime{min-width:34px}
 @media(max-width:390px){.clock{gap:0 4px}.clock #period{display:none}.clock{grid-template-columns:auto 1fr auto}}
 @media(prefers-reduced-motion:reduce){#intro *,#intro *:after{animation:none!important;transition:none!important}}
+#restore{position:fixed;right:32px;top:192px;gap:8px;height:40px;padding:0 17px;border-radius:14px;background:#183648;color:white;font-weight:600;box-shadow:0 3px 13px #16383b28}
+#restore:hover{background:#28566b}
+.walking #restore{top:27px;right:185px;height:42px;border-radius:24px;background:#102b3ed9;border:1px solid #ffffff42;z-index:1}
+.walking #view canvas{cursor:crosshair;outline:0}
+#walk svg{color:#ffe08a}#walk:disabled{opacity:.65}
+.aim{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);filter:drop-shadow(0 1px 2px #17252a)}
+.aim svg{display:block;width:38px;height:38px;stroke-width:1.6}
+.game-controls{position:absolute;bottom:29px;right:30px;display:flex;align-items:center;gap:12px}
+#power{display:flex;align-items:center;padding:4px;background:#102b3ee8;border-radius:28px;border:1px solid #ffffff42}
+#power span{margin:0 10px;font-size:13px}
+#power button{padding:0;width:37px;height:34px;border-radius:20px;background:none;border:none;box-shadow:none}
+#power button[aria-pressed=true]{color:#162b34;background:#ffce7a}
+#fire,#jump{display:none;width:62px;height:62px;border-radius:50%;padding:0;background:#ffcc72;border:3px solid #fff5d7;outline:3px solid #13273555;color:#1a333f}
+#jump{width:48px;height:48px;background:#153749bf;color:white;border-width:2px}
+#fire:disabled{background:#a0b8bd}#fire svg,#jump svg{width:30px;height:30px}
+.game-help{position:absolute;left:30px;bottom:31px;display:grid;grid-template-columns:auto auto;gap:7px 16px;text-shadow:0 1px 4px #000,0 0 6px #0009;font-weight:600;font-size:13px}
+.game-help b{color:#ffe0a2;margin-right:5px}
+#perspective:before{content:'V';font:bold 12px Arial;border:1px solid #ffffff8c;color:#ffe0a2;border-radius:5px;padding:3px 5px}
+#hotbar{--slot:clamp(40px,4.1vw,56px);position:absolute;left:50%;bottom:max(22px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:3px;background:#13242dda;padding:4px;border-radius:6px;box-shadow:0 2px 6px #00152066,0 0 0 1px #e1f4ff61}
+#hotbar button{position:relative;display:grid;place-items:center;background:#27374399;border:0;box-shadow:inset 0 3px 0 #07151d80,inset 3px 0 0 #07151d80,inset -2px -2px 0 #fffbdf55;border-radius:2px;padding:0;width:var(--slot);height:var(--slot)}
+#hotbar button:hover{background:#506673c9}
+#hotbar button[aria-pressed=true]{outline:3px solid #ffdc85;background:#77653fcc;box-shadow:inset 0 0 0 2px #fff1c3ab,0 0 12px #ffc2476b;z-index:1}
+#hotbar span{position:absolute;top:4px;left:6px;font:600 11px Consolas,monospace;color:#d7e2e5;text-shadow:0 1px 2px #000}
+#hotbar svg{width:91%;height:91%;stroke:none;shape-rendering:crispEdges;filter:drop-shadow(1px 2px 0 #0006)}
+.unarmed .game-controls #power,.unarmed .game-controls #fire,.unarmed .aim{display:none}
+.inspecting .aim,.inspecting .game-controls{display:none}
+@media(max-width:1100px){#restore{right:18px;top:176px}.game-help{left:16px;gap:6px 8px;font-size:12px}.game-controls{right:16px}}
+@media(max-width:925px){.game-help{grid-template-columns:auto}.game-help span:nth-child(3),.game-help span:nth-child(4){display:none}#power span{display:none}}
+@media(pointer:coarse),(max-width:760px){
+ #restore{top:154px;right:17px;height:35px;font-size:12px;padding:0 15px}
+ .game-help,#power span,#perspective:before{display:none}
+ .game-controls{right:16px;bottom:85px;gap:12px;display:grid;grid-template-columns:48px 62px;align-items:end}
+ #fire,#jump{display:flex}
+ #power{grid-column:1/-1;justify-self:end}
+ .walking #restore{top:64px;right:14px;height:35px}#power button{width:36px;height:32px}
+ #stick{bottom:85px;left:18px;width:100px;height:100px}
+ #hotbar{--slot:min(45px,9.3vw);bottom:max(16px,env(safe-area-inset-bottom));gap:2px}
+ #hotbar span{font-size:9px;left:4px;top:2px}
+ .walk-top{left:10px;right:10px;gap:5px}.walk-top button{padding:0 9px;gap:4px;font-size:12px}
+}
+@media(max-width:410px){.walk-top #map svg,.walk-top #walkTime svg{display:none}.walk-top button{font-size:11px;padding:0 7px}.walk-top #returnGate{width:32px}}
+@media(max-height:540px){#restore{right:12px;top:150px}#hotbar{--slot:min(40px,7vw);bottom:10px}#stick,.game-controls{bottom:68px}}
 </style>
 </head>
 <body class="opening">
@@ -119,15 +159,34 @@
 <button id="minus" title="缩小" aria-label="缩小"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
 </aside>
 <div class="hint"><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/></svg>左键旋转 · 右键平移<br>滚轮缩放 · 双击复位</div>
-<button id="walk"><svg viewBox="0 0 24 24"><circle cx="14" cy="4" r="2"/><path d="M6 13l2-4 5-2 3 5 4 1M13 7l-2 8 5 3 1 4M11 15l-3 6H4"/></svg>第一人称</button>
+<button id="walk" title="从当前地点进入奶娃视角"><svg viewBox="0 0 24 24"><path d="M4 18c-1 4-5 2-3-5l2-6c1-3 5-3 7-1h4c3-2 6-2 7 1l2 7c1 6-2 8-5 4l-2-3H7Z"/><path d="M5 10h5M7.5 7.5v5m8-2h.1m2.6-2h.1"/></svg>奶娃视角</button>
+<button id="restore" hidden title="还原场景 (R)"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/></svg>还原场景</button>
 <div class="walk-ui">
+  <div class="game">
+    <div class="aim"><svg viewBox="0 0 38 38"><path d="M19 3v8m0 16v8M3 19h8m16 0h8"/><circle cx="19" cy="19" r="1.6" fill="#ffcc70"/></svg></div>
+    <div class="game-help"><span><b>WASD</b>移动</span><span><b>Space</b>跳跃</span><span><b>左键</b>发射</span><span id="mouseHint"></span></div>
+    <template id="launcherIcon">
+      <svg viewBox="0 0 48 48" aria-hidden="true"><g transform="rotate(-42 24 24)">
+        <path fill="#101d26" d="M3 15h6v2h33v13H29v6h-5v-6h-6v7h-6v-7H9v2H3z"/>
+        <path fill="#849251" d="M8 19h32v9H8z"/><path fill="#b5c779" d="M8 19h32v3H8z"/>
+        <path fill="#3c4d56" d="M4 16h4v15H4zm10 2h4v11h-4zm18 0h3v11h-3zm6 0h3v11h-3zM20 12h10v5H20z"/>
+        <path fill="#ffd471" d="M10 19h2v9h-2zm18 0h2v9h-2z"/><path fill="#91dae4" d="M19 12h3v4h-3z"/>
+      </g></svg>
+    </template>
+    <div id="hotbar" role="group" aria-label="物品栏"></div>
+    <div class="game-controls">
+      <div id="power" role="group" aria-label="炮弹威力"><span>威力 · Q</span><button aria-pressed="false">低</button><button aria-pressed="true">中</button><button aria-pressed="false">高</button></div>
+      <button id="jump" aria-label="跳跃"><svg viewBox="0 0 32 32"><path d="M16 24V6M8 14l8-8 8 8M6 27h20" stroke-width="2.5"/></svg></button>
+      <button id="fire" aria-label="发射火箭弹" title="发射火箭弹 (左键)"><svg viewBox="0 0 32 32"><path d="M10 16 21 5l7-1-1 7-11 11zM10 16l-6 1 5-6 6-1m1 12-1 6 6-5 1-6M6 26l4-4M4 22l2-2m4 8 2-2"/><circle cx="21" cy="11" r="2"/></svg></button>
+    </div>
+  </div>
   <div class="walk-top">
     <button id="walkTime" aria-label="调节时间和天气" aria-expanded="false" aria-controls="climate"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg><span id="walkReadout">15:00</span> · <span id="walkWeather">晴天</span></button>
     <button id="returnGate" title="回到校门前" aria-label="回到校门前"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v11h5v-7h4v7h5V10"/></svg></button>
+    <button id="perspective" title="切换第一、第三人称 (V)">第三人称</button>
     <button id="map"><svg viewBox="0 0 24 24"><path d="m3 7 9-4 9 4-9 5zM3 12l9 5 9-5M3 17l9 5 9-5"/></svg>校园总览</button>
   </div>
   <div id="stick" aria-label="移动摇杆"><span></span></div>
-  <div class="walk-guide"><span><b>W A S D</b>　移动</span><span><b>Shift</b>　快走</span><span>拖动看四周</span><i>摇杆移动 · 滑动环视</i></div>
 </div>
 <div id="message" role="status">正在加载校园…</div>
 <!--bundle-->

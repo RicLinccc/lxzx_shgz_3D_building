@@ -6,6 +6,7 @@ import { createWalk } from './walk.js';
 import { createWeather } from './weather.js';
 import { createOrbitMotion } from './orbitMotion.js';
 import { createIntro } from './intro.js';
+import { createGame } from './third.js';
 
 const byId = name => document.getElementById(name);
 const message = byId('message');
@@ -23,7 +24,7 @@ const places = [
   ['篮球场',818,406,2,240,-.12,.86,'M4 4h16v16H4zM4 12h16M12 4v16M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6',true],
   ['升旗广场',1072,302,22,240,.28,.74,'M6 21V4M6 5h11l-2 3.5 2 3.5H6',true],
   ['西门',58,453,8,220,.55,.62,'M4 21V7l8-4 8 4v14M2 21h20M9 21v-6h6v6',true],
-  ['综合楼',460,268,48,218,.24,.49,'M3 21V8l9-5 9 5v13M3 21h18M8 21v-6h8v6',true],
+  ['综合楼',460,303,52,140,.14,.265,'M3 21V8l9-5 9 5v13M3 21h18M8 21v-6h8v6',true],
   ['教学内院',700,260,4,211,-.08,1.34,'',true],
   ['走廊与楼梯',700,306,21,112,-.32,.34,'',true],
   ['宿舍花园',136,388,3,118,.02,1.55,'',true],
@@ -65,7 +66,7 @@ function start() {
   controls.rotateSpeed=.65;
   controls.zoomSpeed=1.3;
   const orbit=createOrbitMotion(controls,orbitRadius);
-  const {bounds,setNight,ground,traffic}=buildCampus(scene);
+  const {bounds,setNight,ground,traffic,campus,damage}=buildCampus(scene);
   const mist=new THREE.FogExp2(0xd4e5eb,.00165);
   // 正交相机横向恒为 1200 单位（left/right=∓600），纵向随窗口比例变化。
   // 按包围盒在相机右/上方向上的投影，算出能完整容纳校园的最大缩放，替代原先按机位手写的视野常数。
@@ -88,11 +89,36 @@ function start() {
   const needle=byId('compass').querySelector('svg');
   let selected=0, overhead=false, animation=0, frame=0, manual=false;
   let walking=false,opening=true,previous=0,lastTraffic=0,elapsed=0;
-  let landing=0,flight=null,firstFrame=true;
+  let landing=0,firstFrame=true;
   const walk=createWalk(renderer.domElement,ground,switchWalkToOverview,render);
-  const descent=camera.clone(),flightView=walk.camera.clone();
-  const flightMist=aerialMist.clone();
-  flightMist.color=mist.color;
+  let game=null;
+  async function play(event) {
+    if(opening||walking||byId('walk').disabled) return;
+    byId('walk').disabled=true;
+    stop();
+    // Pointer Lock requires the user gesture, before the async physics initialization.
+    if(event.isTrusted&&event.pointerType!=='touch'&&matchMedia('(any-pointer:fine)').matches) walk.lock();
+    try {
+      game??=await createGame(campus,damage,ground);
+      walk.attach(game);
+      walk.home(selected);
+      mode(true);
+      message.textContent='';
+    } catch(error) {
+      mode(false);
+      message.textContent='物理引擎加载失败，请在支持 WebAssembly 的浏览器中重试。';
+      console.error(error);
+    } finally {byId('walk').disabled=false;}
+  }
+  byId('walk').onclick=play;
+  byId('restore').onclick=()=>{
+    game.reset();
+    renderer.shadowMap.needsUpdate=true;
+    byId('restore').hidden=true;
+    if(walking) walk.home(selected);
+    render();
+  };
+  const descent=camera.clone();
   const tilt=byId('tilt'),tiltPanel=byId('tiltPanel');
   let tiltYaw=null;
   function showTilt(visible) {
@@ -125,11 +151,12 @@ function start() {
     render();
   };
   function mode(enabled) {
+    if(walking&&!enabled) sky.follow(null);
     walking=enabled;
     showTilt(false);
     weather.invalidate();
     walk.enable(enabled&&!opening);
-    controls.enabled=!enabled&&!opening&&!flight;
+    controls.enabled=!enabled&&!opening;
     scene.fog=enabled?mist:aerialMist;
     document.body.classList.toggle('walking',enabled);
     document.body.classList.remove('show-time');
@@ -138,70 +165,7 @@ function start() {
   }
   byId('map').onclick=switchWalkToOverview;
   function switchWalkToOverview() {
-    switchView(false);
-  }
-  byId('walk').onclick=()=>switchView(true);
-  function switchView(toWalk) {
-    if(opening||flight||walking===toWalk) return;
-    stop();
-    if(toWalk) walk.home();
-    if(!reduce.matches) {
-      flight={toWalk,start:performance.now(),duration:toWalk?2400:2000};
-      document.body.classList.add('in-flight');
-    }
-    mode(toWalk&&!flight);
-    if(!toWalk) focus(0,false,true);
-  }
-  function flightCamera(time) {
-    const {toWalk,start,duration}=flight;
-    const elapsed=reduce.matches?1:THREE.MathUtils.clamp((time-start)/duration,0,1);
-    const view=orbit.camera;
-    if(elapsed===1) {
-      flight=null;
-      document.body.classList.remove('in-flight');
-      mode(toWalk);
-      return toWalk?walk.camera:view;
-    }
-    const {smootherstep:smooth,lerp}=THREE.MathUtils;
-    const progress=toWalk?1-elapsed:elapsed;
-    const pull=smooth(progress,.08,.98);
-    const halfHeight=view.top/view.zoom;
-    const perspectiveDistance=halfHeight/Math.tan(THREE.MathUtils.degToRad(walk.camera.fov/2));
-    flightView.copy(walk.camera);
-    let depth;
-    if(toWalk) {
-      const align=smooth(progress,.4,1);
-      const yaw=Math.atan2(Math.sin(orbit.yaw.value),Math.cos(orbit.yaw.value))*align;
-      const gatePitch=Math.PI/2+walk.camera.rotation.x;
-      const pitch=lerp(lerp(gatePitch,Math.PI/4,smooth(progress,0,.54)),orbit.pitch.value,align);
-      const gateDistance=64;
-      const target=walk.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(gateDistance).add(walk.camera.position);
-      target.lerp(orbit.target,smooth(progress,.28,.95));
-      const distance=gateDistance*(perspectiveDistance/gateDistance)**smooth(progress,0,.94);
-      const flatten=smooth(progress,.62,1);
-      const clearance=Math.max(0,180-perspectiveDistance)*Math.sin(Math.PI*progress)**2;
-      depth=distance*(orbitRadius/perspectiveDistance)**flatten+clearance;
-      flightView.position.setFromSphericalCoords(depth,pitch,yaw).add(target);
-      flightView.lookAt(target);
-      flightView.fov=THREE.MathUtils.radToDeg(2*Math.atan(halfHeight/perspectiveDistance*(perspectiveDistance/orbitRadius)**flatten));
-    } else {
-      const distance=lerp(perspectiveDistance,orbitRadius,smooth(progress,.48,1));
-      depth=distance*pull;
-      flightView.quaternion.slerp(view.quaternion,smooth(progress,0,.73));
-      flightView.position.lerp(orbit.target,pull);
-      flightView.position.y+=95*smooth(progress,0,.38)*(1-pull);
-      flightView.position.addScaledVector(view.position.clone().sub(orbit.target).normalize(),depth);
-      flightView.fov=THREE.MathUtils.radToDeg(2*Math.atan(halfHeight/distance));
-    }
-    flightView.near=Math.max(.12,depth-2200);
-    flightView.far=depth+3000;
-    flightView.updateProjectionMatrix();
-    const haze=smooth(progress,.03,.55);
-    flightMist.near=depth+lerp(0,aerialMist.near-orbitRadius,haze);
-    flightMist.far=depth+lerp(1.65/mist.density,aerialMist.far-orbitRadius,haze);
-    scene.fog=flightMist;
-    render();
-    return flightView;
+    if(walking) focus(selected,false,true);
   }
   function landingCamera() {
     descent.copy(orbit.camera);
@@ -211,7 +175,7 @@ function start() {
     descent.updateProjectionMatrix();
     return descent;
   }
-  byId('returnGate').onclick=walk.home;
+  byId('returnGate').onclick=()=>walk.home();
   byId('walkTime').onclick=()=>{
     const expanded=document.body.classList.toggle('show-time');
     byId('walkTime').setAttribute('aria-expanded',expanded);
@@ -232,6 +196,12 @@ function start() {
       }
       requestAnimationFrame(tick);
       return;
+    }
+    if(game?.tick(delta)) {
+      byId('restore').hidden=!damage.blocks;
+      if(walking) sky.follow(walk.camera.position);
+      else renderer.shadowMap.needsUpdate=true;
+      render();
     }
     if(walk.tick(delta)) render();
     weather.draw(time,walking,reduce.matches);
@@ -260,8 +230,8 @@ function start() {
   });
   function draw(time) {
     frame=0;
-    if(!walking&&!flight&&orbit.update(time,reduce.matches)) render();
-    const view=walking?walk.camera:flight?flightCamera(time):opening?landingCamera():orbit.camera;
+    if(!walking&&orbit.update(time,reduce.matches)) render();
+    const view=walking?walk.camera:opening?landingCamera():orbit.camera;
     sky.orient(view.isPerspectiveCamera?view:null);
     const nearHorizon=view===orbit.camera&&Math.cos(orbit.pitch.value)*orbitRadius<view.top/view.zoom;
     if(nearHorizon) {
@@ -271,12 +241,13 @@ function start() {
       byId('view').style.background=`linear-gradient(transparent ${horizon}%,#${groundColor} ${horizon}%,#${foreground} 100%)`;
     } else if(byId('view').style.background) byId('view').style.background='';
     renderer.render(scene,view);
+    if(walking) game.drawHands(renderer,view);
     if(firstFrame) {
       firstFrame=false;
       message.textContent='';
       intro.campusReady();
     }
-    if(walking||opening||flight) return;
+    if(walking||opening) return;
     needle.style.transform=`rotate(${orbit.yaw.value}rad)`;
     const visible=[];
     const order=[selected,...places.map((_,index)=>index).filter(index=>index&&index!==selected)];
@@ -322,7 +293,7 @@ function start() {
       button.setAttribute('aria-pressed',active);
     });
     const [,left,depth,level,width,azimuth,elevation]=places[index];
-    const target=new THREE.Vector3(left-564,index>=11?level:index?14:10,depth-290);
+    const target=new THREE.Vector3(left-564,index>=11?level:index===10?level/2:index?14:10,depth-290);
     const aspect=innerWidth/innerHeight;
     const portrait=aspect<.72;
     // 竖屏时让校园长轴竖直排布，避免斜放后上下留出大片空白

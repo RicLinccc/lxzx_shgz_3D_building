@@ -11,6 +11,7 @@
     "perf": "node scripts/perf.mjs"
   },
   "dependencies": {
+    "@dimforge/rapier3d-compat": "0.19.3",
     "three": "0.175.0"
   },
   "devDependencies": {
