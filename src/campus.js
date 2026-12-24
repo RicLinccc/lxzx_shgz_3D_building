@@ -1078,9 +1078,13 @@ export function buildCampus(scene) {
   }
   // 池北岸观景平台与方亭（视频里水边的红砖平台 + 小亭）
   box(568,355,waterLevel-.2,14,12,1.45,0xa95243);
+  damage.lowerSurface=(x,z)=>Math.abs(x-568)<7&&Math.abs(z-355)<6?landingHeight:undefined;
+  model.assembly={frame:'pavilion',pier:true};
   for(const [dx,dz] of [[-2.6,-2.6],[2.6,-2.6],[-2.6,2.6],[2.6,2.6]]) put(round,0x8a5a44,568+dx,landingHeight+1.25,355+dz,.22,2.5,.22);
+  model.assembly={frame:'pavilion'};
   box(568,355,landingHeight+2.5,6.6,6.6,.5,0x5d4040);
   box(568,355,landingHeight+3,3.6,3.6,.5,0x6b4a48);
+  model.assembly=null;
   // 湖心岛：卫星图与视频中都有的小岛
   const islandPoints=[];
   for(let i=0;i<20;i++) { const a=i/20*Math.PI*2; islandPoints.push([630+Math.cos(a)*27,378+Math.sin(a)*11]); }

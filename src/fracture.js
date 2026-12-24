@@ -1,7 +1,9 @@
+import { interactions } from './interactions.js';
 import * as T from 'three';
 import R from '@dimforge/rapier3d-compat';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { createTerrain } from './terrain.js';
+import { roleOf,settleStructure } from './support.js';
 
 const V=T.Vector3, M=T.Matrix4, Q=T.Quaternion;
 const axes=['x','y','z'], hidden=new M().makeScale(0,0,0);
@@ -18,7 +20,7 @@ const surfaces=new T.MeshStandardMaterial({roughness:.86,flatShading:true});
 let ready;
 
 // Geometry and physics share the parent model's local coordinates (about two units per metre).
-export async function fracture(campus,damage) {
+export async function fracture(campus,damage,onImpact) {
   await (ready??=R.init());
   const world=new R.World({x:0,y:-19.6,z:0});
   world.timestep=step;
@@ -62,34 +64,37 @@ export async function fracture(campus,damage) {
     const m=new M().compose(p.center,p.q,p.size);
     p.inv=p.q.clone().invert();
     p.bounds=new T.Box3(new V(-.5,-.5,-.5),new V(.5,.5,.5)).applyMatrix4(m);
+    p.role=roleOf(p);
+    if((p.role==='column'||p.role==='post')&&p.size.x<=3&&p.size.z<=3)p.originalArea??=p.size.x*p.size.z;
     cells(p.bounds,key=>{
       if(!grid.has(key)) grid.set(key,new Set());
       grid.get(key).add(p);
     });
     return p;
   }
-  for(const {mesh,kind,count,tags} of damage.batches) {
+  for(const {mesh,kind,count,tags,roles,contextStart} of damage.batches) {
     for(let i=0;i<count;i++) {
       mesh.getMatrixAt(i,mat);
       const center=new V(),q=new Q(),size=new V(),color=new T.Color();
       mat.decompose(center,q,size);
+      if(i>=contextStart&&center.y+size.y*.5<1.65)continue;
       mesh.getColorAt(i,color);
       if(kind==='pole'||kind==='leaf') size.multiply(new V(2,kind==='leaf'&&mesh.geometry.type!=='ConeGeometry'?2:1,2));
       if(size.x*size.y*size.z<.0001) continue;
-      if(kind!=='steel'&&center.y+size.y*.5<1.65) {
+      const tag=tags?.get(i);
+      if(!tag?.frame&&kind!=='steel'&&center.y+size.y*.5<1.65) {
         if(kind==='box'&&center.y+size.y*.5>(terrain ? .1 : .68)&&size.x*size.z>8)
           register({center,q,size,kind:'base'});
         continue;
       }
-      const type=kind==='box'&&color.getHex()===0x48647a?'glass':kind;
-      const tag=tags?.get(i);
+      const type=kind==='box'&&[0x48647a,0x365970].includes(color.getHex())?'glass':kind;
       if(tag?.pier) {
         const span=spans.get(tag.frame)??{left:Infinity,right:-Infinity,area:0};
         span.left=Math.min(span.left,center.x);span.right=Math.max(span.right,center.x);
         span.area+=size.x*size.z;
         spans.set(tag.frame,span);
       }
-      register({mesh,i,center,q,size,color,kind:type,
+      register({mesh,i,center,q,size,color,kind:type,role:roles?.get(i),
         tag:tag?.pier?{...tag,area:size.x*size.z}:tag});
     }
   }
@@ -102,6 +107,8 @@ export async function fracture(campus,damage) {
   }
   const sample=new V();
   function surface(x,z) {
+    const lower=damage.lowerSurface?.(x,z);
+    if(lower!==undefined)return lower;
     let h=0;
     for(const p of grid.get(Math.floor(x/16)*4096+Math.floor(z/16))??[]) {
       if(p.kind!=='base'||p.bounds.max.y<=h) continue;
@@ -155,7 +162,11 @@ export async function fracture(campus,damage) {
     return target?a.clone().addScaledVector(dir,d):null;
   }
 
+  // Keep the identity of the initial instance through repeated subdivision.
+  const retained=new Set();
   function detach(p) {
+    if(p.mesh===remnants)retained.delete(p);
+    else p.source=p;
     if(p.tag)assemblies.get(p.tag.frame??p.tag).delete(p);
     cells(p.bounds,key=>grid.get(key).delete(p));
     if(fixed.has(p)){world.removeCollider(fixed.get(p),true);fixed.delete(p);}
@@ -173,8 +184,9 @@ export async function fracture(campus,damage) {
   }
   function retain(piece) {
     // Keep the original mesh and instance id intact for reset, including grazing hits.
-    const {center,q,size,color,kind,tag}=piece;
-    const p={center,q,size,color,kind,tag};
+    const {center,q,size,color,kind,tag,role,originalArea}=piece;
+    const p={center,q,size,color,kind,tag,role,originalArea,source:piece.source};
+    retained.add(p);
     if(!slots.length&&remnants.count>=remnants.instanceMatrix.count) {
       // Grow only when needed. Never discard parts of a large intact wall.
       for(const attr of [remnants.instanceMatrix,remnants.instanceColor]) {
@@ -188,7 +200,7 @@ export async function fracture(campus,damage) {
     remnants.setMatrixAt(p.i,mat.compose(p.center,p.q,p.size));
     remnants.setColorAt(p.i,p.color);
     remnants.instanceMatrix.needsUpdate=remnants.instanceColor.needsUpdate=true;
-    register(p);
+    return register(p);
   }
   function localColliders(area) {
     for(const p of query(area)) {
@@ -207,13 +219,25 @@ export async function fracture(campus,damage) {
     body.applyImpulse(v.multiplyScalar(gain*body.mass()),true);
     body.setAngvel(new V().randomDirection().multiplyScalar(Math.min(gain,10)),true);
   }
-  function spawn(p,point,radius,chip=false,structural=false) {
-    if(bodies.length>=limit) {
-      let index=bodies.findIndex(b=>!b.structural||b.body.isSleeping());
-      if(index<0)index=0;
-      world.removeRigidBody(bodies.splice(index,1)[0].body);
+  function remove(b) {
+    const i=bodies.indexOf(b);
+    if(i<0)return;
+    bodies.splice(i,1);
+    world.removeRigidBody(b.body);
+    if(b.group) {
+      campus.remove(b.group);
+      for(const child of b.group.children)child.material.dispose();
     }
-    const size=p.size.clone().multiplyScalar(chip ? .98 : .83).max(new V(.11,.11,.11));
+    if(!bodies.length)for(const m of moving)m.count=0;
+  }
+  function spawn(p,point,radius,chip=false,structural=false,delay=0) {
+    if(bodies.length>=limit) {
+      let index=bodies.findIndex(b=>!b.held&&!b.rewind&&(!b.structural||b.body.isSleeping()));
+      if(index<0)index=bodies.findIndex(b=>!b.held&&!b.rewind);
+      if(index<0)index=0;
+      remove(bodies[index]);
+    }
+    const size=p.size.clone().multiplyScalar(chip ? .98 : structural ? .94 : .83).max(new V(.11,.11,.11));
     const {x,y,z}=p.center;
     const minHeight=(terrain?.height(x,z)??floorY)+(chip?size.x*.48:.12);
     const desc=R.RigidBodyDesc.dynamic().setTranslation(x,Math.max(minHeight,y),z)
@@ -222,7 +246,7 @@ export async function fracture(campus,damage) {
     if(chip)desc.setSoftCcdPrediction(.45);
     const body=world.createRigidBody(desc);
     const h=size.clone().multiplyScalar(.48);
-    const masonry=!chip&&p.kind==='box'&&Math.min(size.x,size.y,size.z)>.42;
+    const masonry=!chip&&p.kind==='box'&&Math.min(size.x,size.y,size.z)>.42&&(!structural||size.y>1.5);
     let shape;
     if(p.kind==='wheel') {
       shape=R.ColliderDesc.cylinder(h.z,h.x).setRotation(new Q().setFromAxisAngle(new V(1,0,0),Math.PI/2));
@@ -233,8 +257,15 @@ export async function fracture(campus,damage) {
     const density={leaf:.18,glass:.65,steel:4.8,pole:2.1,panel:.45}[p.kind]??1.5;
     world.createCollider(shape.setDensity(density)
       .setFriction(.77).setRestitution(chip ? .32 : .15),body);
-    impulse(body,point,radius);
-    bodies.push({body,size,structural,mesh:chip?chips:masonry?rubble:p.kind==='wheel'?tyres:bars,color:p.color.clone().multiplyScalar(.55+Math.random()*.44)});
+    if(radius)impulse(body,point,radius);
+    age=0;
+    if(structural&&body.angvel().x===0)body.setAngvel(new V().randomDirection().multiplyScalar(.42),true);
+    if(delay>0)body.setEnabled(false);
+    const entry={body,size,structural,chip,delay,fallSpeed:0,group:p.group,source:p.source,origin:p.center.clone(),
+      mesh:chip?chips:masonry?rubble:p.kind==='wheel'?tyres:bars,
+      color:p.color.clone().multiplyScalar(structural ? .88 : .55+Math.random()*.44)};
+    bodies.push(entry);
+    return entry;
   }
 
   // Adaptive cuts preserve the untouched volume of long walls, even after repeated hits.
@@ -257,27 +288,6 @@ export async function fracture(campus,damage) {
     }
   }
 
-  // Flood support from ground and undamaged neighbours through touching pieces.
-  function support(center,radius) {
-    const region=new T.Box3().setFromCenterAndSize(center,new V().setScalar(radius*2+12));
-    const candidates=Array.from(query(region)).filter(p=>p.kind!=='leaf'&&!p.tag);
-    const queue=[],loose=new Set();
-    for(const p of candidates) {
-      if(p.bounds.min.y<1.68||(!region.containsBox(p.bounds)&&p.kind!=='pole')) queue.push(p);
-      else loose.add(p);
-    }
-    while(queue.length&&loose.size) {
-      const base=queue.pop();
-      const contact=box.copy(base.bounds).expandByScalar(.22);
-      for(const other of loose) if(contact.intersectsBox(other.bounds)) {
-        loose.delete(other);queue.push(other);
-      }
-    }
-    for(const p of loose) {
-      if(distance(p,center)>radius+3) continue;
-      detach(p);spawn(p,center,radius);
-    }
-  }
   // Evaluate the entire span, even when a long lintel leaves the blast neighbourhood.
   function checkFrame(key,falling) {
     const parts=assemblies.get(key), anchored=new Set();
@@ -332,9 +342,10 @@ export async function fracture(campus,damage) {
       }
     }
   }
-  let accumulator=0,age=0;
-  function blast(point,power) {
-    const radius=[3.4,6.2,9.6][power], broken=[],kept=[];
+  let accumulator=0,age=0,dustCooldown=0;
+  function blast(point,power,radius=[3.4,6.2,9.6][power]) {
+    const broken=[],kept=[];
+    actions.breakIce(point,radius);
     const frames=new Set(),cars=new Set(),falling=[],wreck=[];
     const crater=terrain?.dig(point,radius);
     damage.traffic?.breakCars?.(point,radius,wreck);
@@ -361,10 +372,11 @@ export async function fracture(campus,damage) {
     }
     kept.forEach(retain);
     for(const key of frames)checkFrame(key,falling);
-    support(point,radius);
+    settleStructure(broken,query,detach,retain,terrain,falling);
     localColliders(new T.Box3().setFromCenterAndSize(point,temp.setScalar(44)));
     if(falling.length) {
       const area=new T.Box3().setFromPoints(falling.map(p=>p.center)).expandByScalar(10);
+      area.min.y=Math.min(0,area.min.y);
       localColliders(area);
     }
     // Bound solver work in dense facades and avoid coincident dynamic colliders.
@@ -386,51 +398,112 @@ export async function fracture(campus,damage) {
         spawn({center,size,q,color,kind:'box'},point,radius);
       }
     }
-    for(let i=0;i<18+power*9;i++) {
+    for(let i=0;i<(radius<2?3:18+power*9);i++) {
       const size=new V().setScalar(.13+Math.random()*.43);
       const center=point.clone().add(new V().randomDirection().multiplyScalar(.7+Math.random()*1.6));
       spawn({center,size,q:new Q().random(),color:new T.Color(crater?0x96765b:0xb3aca0)},point,radius,true);
     }
     for(const p of wreck)spawn(p,point,radius);
-    for(const p of falling)spawn(p,point,radius,false,!p.tag.trim);
+    // Prefer heavy sections over repeated mullions when an entire wing collapses.
+    const volume=p=>p.size.x*p.size.y*p.size.z;
+    falling.sort((a,b)=>volume(b)-volume(a));
+    let fragments=0,sections=0;
+    for(const p of falling){
+      const structural=p.tag?!p.tag.trim:p.role!=='skin'&&volume(p)>.65;
+      if(structural?++sections>180:++fragments>50)continue;
+      const delay=p.tag||falling.length<3?0:clamp((p.center.y-point.y-2)*.016+
+        Math.hypot(point.x-p.center.x,point.z-p.center.z)*.009,0,1.25);
+      spawn(p,point,radius,false,structural,delay);
+    }
     damage.blocks=blocks;
     return radius;
   }
-  function tick(dt) {
-    if(!bodies.length||age>12) return false;
+  // A ray aimed through a hole should find the missing wall before the wall behind it.
+  function repairTarget(origin,direction,fallback) {
+    const ray=new T.Ray(origin,direction),hit=new V();
+    let best=fallback?origin.distanceTo(fallback):185,point=fallback;
+    for(const p of changed) {
+      if(!ray.intersectBox(p.bounds,hit))continue;
+      const d=hit.distanceTo(origin);
+      if(d<best){best=d;point=hit.clone();}
+    }
+    return point;
+  }
+  function restorePart(p) {
+    if(p.original){p.mesh.setMatrixAt(p.i,p.original);p.mesh.instanceMatrix.needsUpdate=true;}
+    else p.mesh.visible=true;
+    register(p);
+  }
+  function repair(point,radius) {
+    const sources=new Set([...changed].filter(p=>distance(p,point)<=radius));
+    const tags=new Set([...sources].filter(p=>p.tag?.car).map(p=>p.tag));
+    for(const p of changed)if(tags.has(p.tag))sources.add(p);
+    for(const p of retained)if(sources.has(p.source))detach(p);
+    for(const p of sources){restorePart(p);changed.delete(p);}
+    for(const b of [...bodies])if(sources.has(b.source)||b.origin.distanceTo(point)<=radius)remove(b);
+    terrain?.repair(point,radius);
+    damage.traffic?.repair?.(point,radius);
+    age=0;
+  }
+  const actions=interactions({campus,damage,bodies,query,distance,assemblies,detach,spawn,remove,
+    wake(){age=0;damage.blocks=blocks;},colliders:localColliders,blast});
+  function tick(dt,target) {
+    const pending=actions.repairs.length>0||actions.fields.length>0||actions.frost.length>0;
+    actions.update(dt,target,repair);
+    if(!bodies.length||age>12)return pending;
     age+=dt;
     accumulator=Math.min(accumulator+dt,.1);
     while(accumulator>=step){
-      if(terrain)for(const {body} of bodies)if(!body.isSleeping())terrain.cover(body.translation());
+      dustCooldown-=step;
+      for(const part of bodies){
+        const {body}=part;
+        if(part.delay>0){
+          part.delay-=step;
+          if(part.delay>0)continue;
+          if(!part.frozen&&!part.rewind){body.setEnabled(true);body.wakeUp();}
+        }
+        if(body.isSleeping()||!body.isEnabled())continue;
+        if(terrain)terrain.cover(body.translation());
+        if(onImpact&&part.structural){
+          const speed=-body.linvel().y;
+          if(part.fallSpeed>7&&part.fallSpeed-speed>5&&dustCooldown<=0){
+            onImpact(new V().copy(body.translation()),Math.min(9,part.fallSpeed*.42));
+            dustCooldown=.065;
+          }
+          part.fallSpeed=speed;
+        }
+      }
       world.step();accumulator-=step;
     }
     for(const m of moving) m.count=0;
     const orientation=new Q();
-    for(const {body,size,mesh:m,color} of bodies) {
+    for(const {body,size,mesh:m,color,group,icy,frozen} of bodies) {
+      if(group) {
+        group.position.copy(body.translation());
+        group.quaternion.copy(body.rotation());
+        continue;
+      }
       const i=m.count++;
       m.setMatrixAt(i,mat.compose(body.translation(),orientation.copy(body.rotation()),size));
-      m.setColorAt(i,color);
+      m.setColorAt(i,icy||frozen>0?actions.ice:color);
     }
     for(const m of moving) if(m.count) m.instanceMatrix.needsUpdate=m.instanceColor.needsUpdate=true;
     return true;
   }
   function reset() {
+    actions.clear();retained.clear();
     terrain?.reset();
     damage.traffic?.reset?.();
     for(const parts of assemblies.values())for(const p of parts)if(p.mesh===remnants)parts.delete(p);
-    for(const p of changed) {
-      if(p.original){p.mesh.setMatrixAt(p.i,p.original);p.mesh.instanceMatrix.needsUpdate=true;}
-      else p.mesh.visible=true;
-      register(p);
-    }
+    for(const p of changed)restorePart(p);
     changed.clear();
     for(const set of grid.values()) for(const p of set) if(p.mesh===remnants) set.delete(p);
-    for(const {body} of bodies) world.removeRigidBody(body);
+    while(bodies.length)remove(bodies.at(-1));
     for(const col of fixed.values()) world.removeCollider(col,false);
     fixed.clear();bodies.length=0;
     for(const m of moving) m.count=0;
     slots.length=remnants.count=0;
-    damage.blocks=null;accumulator=0;
+    damage.blocks=null;accumulator=dustCooldown=0;
   }
-  return {trace,blast,tick,reset};
+  return {actions,repairTarget,trace,blast,tick,reset};
 }

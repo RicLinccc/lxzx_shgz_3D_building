@@ -99,9 +99,16 @@
 #hotbar button{position:relative;display:grid;place-items:center;background:#27374399;border:0;box-shadow:inset 0 3px 0 #07151d80,inset 3px 0 0 #07151d80,inset -2px -2px 0 #fffbdf55;border-radius:2px;padding:0;width:var(--slot);height:var(--slot)}
 #hotbar button:hover{background:#506673c9}
 #hotbar button[aria-pressed=true]{outline:3px solid #ffdc85;background:#77653fcc;box-shadow:inset 0 0 0 2px #fff1c3ab,0 0 12px #ffc2476b;z-index:1}
-#hotbar span{position:absolute;top:4px;left:6px;font:600 11px Consolas,monospace;color:#d7e2e5;text-shadow:0 1px 2px #000}
+#hotbar button span{position:absolute;top:4px;left:6px;font:600 11px Consolas,monospace;color:#d7e2e5;text-shadow:0 1px 2px #000}
 #hotbar svg{width:91%;height:91%;stroke:none;shape-rendering:crispEdges;filter:drop-shadow(1px 2px 0 #0006)}
-.unarmed .game-controls #power,.unarmed .game-controls #fire,.unarmed .aim{display:none}
+#toolInfo{position:absolute;bottom:calc(100% + 10px);left:50%;transform:translateX(-50%);display:flex;gap:10px;white-space:nowrap;align-items:center;background:#102534dc;border:1px solid #ffffff38;border-radius:12px;padding:6px 13px;font-size:12px;pointer-events:none}
+#toolName{font-size:14px;color:var(--accent)}
+#toolHint{color:#edf4fa}
+#hotbar button:not(:first-of-type) svg{width:72%;height:72%;shape-rendering:auto;transform:translate(5%,5%)}
+#hotbar button[aria-pressed=true]{outline-color:var(--accent)}
+#hotbar button:after{content:'';position:absolute;bottom:1px;left:0;height:4px;width:100%;background:var(--accent);transform:scaleX(var(--cool,0));transform-origin:left}
+#fire.toy{background:#193448;border-color:#d4edfb}
+.disclaimer{position:absolute;right:max(18px,env(safe-area-inset-right));bottom:calc(5px + env(safe-area-inset-bottom));font-size:12px;color:#ccc;text-shadow:0 1px 3px #000,0 0 4px #000;white-space:nowrap;pointer-events:none}
 .inspecting .aim,.inspecting .game-controls{display:none}
 @media(max-width:1100px){#restore{right:18px;top:176px}.game-help{left:16px;gap:6px 8px;font-size:12px}.game-controls{right:16px}}
 @media(max-width:925px){.game-help{grid-template-columns:auto}.game-help span:nth-child(3),.game-help span:nth-child(4){display:none}#power span{display:none}}
@@ -114,11 +121,24 @@
  .walking #restore{top:64px;right:14px;height:35px}#power button{width:36px;height:32px}
  #stick{bottom:85px;left:18px;width:100px;height:100px}
  #hotbar{--slot:min(45px,9.3vw);bottom:max(16px,env(safe-area-inset-bottom));gap:2px}
- #hotbar span{font-size:9px;left:4px;top:2px}
+ #hotbar button span{font-size:9px;left:4px;top:2px}
  .walk-top{left:10px;right:10px;gap:5px}.walk-top button{padding:0 9px;gap:4px;font-size:12px}
 }
 @media(max-width:410px){.walk-top #map svg,.walk-top #walkTime svg{display:none}.walk-top button{font-size:11px;padding:0 7px}.walk-top #returnGate{width:32px}}
 @media(max-height:540px){#restore{right:12px;top:150px}#hotbar{--slot:min(40px,7vw);bottom:10px}#stick,.game-controls{bottom:68px}}
+@media(pointer:coarse),(max-width:760px),(max-height:540px){
+ #hotbar{bottom:calc(23px + env(safe-area-inset-bottom))}
+ .disclaimer{right:max(10px,env(safe-area-inset-right));font-size:11px}
+ #toolInfo{bottom:calc(100% + 6px);padding:4px 9px;gap:6px;font-size:11px}
+ #toolName{font-size:12px}
+ #stick,.game-controls{bottom:calc(112px + env(safe-area-inset-bottom))}
+}
+@media(max-height:540px){
+ #hotbar{--slot:min(38px,6.9vw)}
+ #stick,.game-controls{bottom:calc(85px + env(safe-area-inset-bottom))}
+ #toolInfo{max-width:calc(100vw - 280px);justify-content:center}
+}
+@media(max-height:540px) and (max-width:530px){#toolHint{display:none}}
 </style>
 </head>
 <body class="opening">
@@ -186,7 +206,8 @@
         <path fill="#ffd471" d="M10 19h2v9h-2zm18 0h2v9h-2z"/><path fill="#91dae4" d="M19 12h3v4h-3z"/>
       </g></svg>
     </template>
-    <div id="hotbar" role="group" aria-label="物品栏"></div>
+    <div id="hotbar" role="group" aria-label="物品栏"><div id="toolInfo" role="status"><b id="toolName"></b><span id="toolHint"></span></div></div>
+    <div class="disclaimer">⚠️虚拟物理效果演示，现实请勿模仿</div>
     <div class="game-controls">
       <div id="power" role="group" aria-label="炮弹威力"><span>威力 · Q</span><button aria-pressed="false">低</button><button aria-pressed="true">中</button><button aria-pressed="false">高</button></div>
       <button id="jump" aria-label="跳跃"><svg viewBox="0 0 32 32"><path d="M16 24V6M8 14l8-8 8 8M6 27h20" stroke-width="2.5"/></svg></button>

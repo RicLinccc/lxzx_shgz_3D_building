@@ -38,6 +38,36 @@ export function createCampusModel(scene,centerX,centerZ) {
     return seed / 4294967296;
   }
   function put(geometry, color, left, level, depth, width, height, length, angle = 0, slope = 0) {
+    // Give solid building proxies an interior frame. Keep the original outside dimensions
+    // and colour, including on rotated wings. Short walls and standalone piers stay solid.
+    if(geometry===cubes&&!assembly&&!slope&&width>=8&&length>=8&&height>=7.5) {
+      if(level-height/2<2.7)solids.push([left,depth,width/2+.68,length/2+.68,Math.cos(angle),Math.sin(angle),true]);
+      const floors=Math.max(1,Math.round(height/7.55)), rise=height/floors;
+      const nx=Math.ceil(width/12),nz=Math.ceil(length/12);
+      const cos=Math.cos(angle),sin=Math.sin(angle),bottom=level-height/2;
+      function part(x,y,z,w,h,d,role) {
+        put(cubes,color,left+x*cos+z*sin,bottom+y+h/2,depth-x*sin+z*cos,w,h,d,angle);
+        batches.get(cubes).at(-1)[3]=role;
+      }
+      for(let f=0;f<floors;f++) {
+        const y=f*rise;
+        for(let i=0;i<=nx;i++)for(let j=0;j<=nz;j++) {
+          const x=(i/nx-.5)*(width-2.42),z=(j/nz-.5)*(length-2.42);
+          part(x,y,z,1.6,rise-.52,1.6,'post');
+          // Split slabs midway between columns. Losing an outer row can now
+          // bring down the facade bays while the inner row remains intact.
+          const dx=(width-2.42)/nx,dz=(length-2.42)/nz;
+          const x0=i?x-dx/2:-width/2,x1=i<nx?x+dx/2:width/2;
+          const z0=j?z-dz/2:-length/2,z1=j<nz?z+dz/2:length/2;
+          part((x0+x1)/2,y+rise-.52,(z0+z1)/2,x1-x0,.52,z1-z0,'slab');
+        }
+        for(const sign of [-1,1]) {
+          part(0,y,sign*(length-.38)/2,width,rise-.52,.38,'skin');
+          part(sign*(width-.38)/2,y,0,.38,rise-.52,length-.76,'skin');
+        }
+      }
+      return;
+    }
     if((geometry===cubes||geometry===steel||geometry===round)&&level-height/2<2.7&&level+height/2>3.05&&Math.max(width,length)>1.5) {
       solids.push([left,depth,width/2+.68,length/2+.68,Math.cos(angle),Math.sin(angle),true]);
     }
@@ -69,14 +99,14 @@ export function createCampusModel(scene,centerX,centerZ) {
     mesh.receiveShadow = true;
     campus.add(mesh);
   }
-  // 校内构件先登记碰撞和取景范围，随后添加只参与显示的街区。
+  // 先确定校内取景和步行范围，再添加街区，街区建筑也参与破坏。
   function finish(baseOutline,traffic,heightAt,addContext) {
     damage.traffic=traffic;
     const bounds=instanceBounds.clone();
     for(const [left,depth] of baseOutline) bounds.expandByPoint(scratch.min.set(left,0,depth));
     bounds.translate(campus.position);
     campus.userData.bounds=bounds;
-    // 远景不参与破碎，动态车流单独按实时位置检测。
+    // Include surrounding buildings but skip distant vegetation and road geometry.
     const counts=new Map(Array.from(batches,([geometry,items])=>[geometry,items.length]));
     damage.panels=campus.children.filter(o=>o.isMesh&&!o.isInstancedMesh&&
       (o.userData.damagePanel||(['PlaneGeometry','BoxGeometry'].includes(o.geometry.type)&&(o.position.y>2||o.userData.fabric))));
@@ -106,9 +136,11 @@ export function createCampusModel(scene,centerX,centerZ) {
       if(counts.has(geometry)&&geometry!==pools) {
         const kind=geometry===round?'pole':geometry===steel?'steel':geometry===windows?'glass':
           geometry===crown||geometry===cypress?'leaf':geometry===bulbs?'lamp':'box';
-        const tags=new Map();
+        const tags=new Map(),roles=new Map();
         items.forEach((item,i)=>{if(item[2])tags.set(i,item[2]);});
-        damage.batches.push({mesh,kind,count:counts.get(geometry),tags});
+        items.forEach((item,i)=>{if(item[3])roles.set(i,item[3]);});
+        const count=geometry===cubes||geometry===windows?items.length:counts.get(geometry);
+        damage.batches.push({mesh,kind,count,tags,roles,contextStart:counts.get(geometry)});
       }
       campus.add(mesh);
     }

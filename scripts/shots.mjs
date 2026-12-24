@@ -149,7 +149,7 @@ try {
   const blank = await client.eval('document.getElementById("message").textContent');
   if (blank) throw new Error('场景未就绪：' + blank + (client.logs.length ? '\n' + client.logs.join('\n') : ''));
   if(shuren)await client.eval(`document.querySelector('[data-school="shuren"]').click();true`);
-  if (selected.some(shot => shot.intro)) {
+  if (!process.argv.includes('--tools')&&selected.some(shot => shot.intro)) {
     await client.send('Emulation.setDeviceMetricsOverride', DESKTOP);
     const image = await settledScreenshot(client);
     await writeFile(resolve(OUT_DIR, '25-intro.png'), Buffer.from(image, 'base64'));
@@ -172,7 +172,53 @@ try {
   if(!title.includes(shuren?'树人中学':'灵溪中学'))throw new Error('学校不匹配 '+title);
   await client.eval(`const slider=document.getElementById('time');slider.value=900;slider.dispatchEvent(new Event('input'));true`);
 
-  for (const shot of selected) {
+  if(process.argv.includes('--tools')){
+    await client.send('Emulation.setDeviceMetricsOverride',{...DESKTOP,width:1100,height:700});
+    await client.eval('document.getElementById("walk").click();true');
+    for(let i=0;!await client.eval('document.body.classList.contains("walking")');i++){
+      if(i>120)throw new Error(client.logs.join(' '));
+      await sleep(100);
+    }
+    const snapshot=async name=>{
+      const {data}=await client.send('Page.captureScreenshot',{format:'png'});
+      await writeFile(resolve(OUT_DIR,name+'.png'),Buffer.from(data,'base64'));
+    };
+    const frame='new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))';
+    const checkWarning=async()=>{
+      const ok=await client.eval(`(()=>{
+        const warning=document.querySelector('.disclaimer'),box=warning.getBoundingClientRect();
+        return warning.textContent==='⚠️虚拟物理效果演示，现实请勿模仿'&&
+          getComputedStyle(warning).color==='rgb(204, 204, 204)'&&box.width>0&&box.left>=0&&
+          box.right<=innerWidth&&innerWidth-box.right<30&&box.bottom<=innerHeight&&
+          innerHeight-box.bottom<28&&box.top>=document.querySelector('#hotbar').getBoundingClientRect().bottom;
+      })()`);
+      if(!ok)throw new Error('Warning missing or overlapping hotbar');
+    };
+    await checkWarning();
+    for(const slot of [1,2,3,4,5,6,7,8,9]){
+      await client.eval(`document.querySelectorAll('#hotbar button')[${slot-1}].click();true`);
+      await client.eval(frame);
+      if(slot===4){
+        await client.eval('document.getElementById("perspective").click();true');
+        await checkWarning();
+      }
+      const name=await client.eval('document.querySelector("#toolName").textContent');
+      console.log(slot,name);
+      if(!name||!await client.eval(`document.querySelectorAll('#hotbar button')[${slot-1}].getAttribute('aria-pressed')==='true'`))throw new Error('Tool selection failed');
+      await client.eval('document.getElementById("fire").click();true');
+      await client.eval(frame);
+      await snapshot('tool-'+slot);
+      if(slot!==8)await client.eval('document.getElementById("restore").click();true');
+      if(client.logs.some(line=>line.startsWith('EXCEPTION')))throw new Error(client.logs.join(' '));
+    }
+    await client.send('Emulation.setDeviceMetricsOverride',{...SHOTS[7].viewport,deviceScaleFactor:1});
+    await client.eval(frame);
+    await checkWarning();
+    await snapshot('tools-mobile');
+    await client.eval('document.getElementById("map").click();true');
+    if(await client.eval('document.querySelector(".disclaimer").getClientRects().length'))throw new Error('warning visible in overview');
+  }
+  for (const shot of process.argv.includes('--tools')?[]:selected) {
     if (shot.intro) continue;
     await client.send('Emulation.setDeviceMetricsOverride', shot.viewport ?? DESKTOP);
     await sleep(400);

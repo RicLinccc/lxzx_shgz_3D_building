@@ -143,6 +143,18 @@ export function createTerrain(campus,world,land,surface) {
     }
     return max;
   }
+  function repair(point,radius) {
+    const dirty=new Set();
+    for(const k of cuts.keys()) {
+      const x=k%width/scale,z=Math.floor(k/width)/scale;
+      if(Math.hypot(x-point.x,z-point.z,point.y-surface(x,z))>radius)continue;
+      cuts.delete(k);mask.image.data[k]=0;
+      for(const a of [x-.01,x])for(const b of [z-.01,z])
+        dirty.add(tileKey(Math.floor(a/span),Math.floor(b/span)));
+    }
+    if(dirty.size)mask.needsUpdate=true;
+    for(const key of dirty)build(Math.floor(key/4096),key%4096,tiles.get(key));
+  }
   function reset() {
     for(const {mesh,collider} of tiles.values()){
       if(mesh){campus.remove(mesh);mesh.geometry.dispose();}
@@ -150,5 +162,5 @@ export function createTerrain(campus,world,land,surface) {
     }
     tiles.clear();cuts.clear();mask.image.data.fill(0);mask.needsUpdate=true;
   }
-  return {cutHeight,height:elevation,cover,dig,trace,reset};
+  return {cutHeight,height:elevation,cover,dig,trace,repair,reset};
 }

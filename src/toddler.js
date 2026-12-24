@@ -1,3 +1,4 @@
+import { toy } from './toys.js';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
@@ -127,7 +128,7 @@ export function toddler() {
       [.061,.124,.126,.113,.124,.118,.079],.83);
     hand(resting,s*.189,1.108,-.524,s);
   }
-  const gun=launcher();holding.add(gun);
+  const gun=new T.Group();holding.add(gun);
   const shoulder=new T.Group();
   torso.add(shoulder);shoulder.position.set(0,1.458,-.061);
   shoulder.add(holding);holding.position.set(0,-1.458,.061);
@@ -144,7 +145,23 @@ export function toddler() {
   sun.position.set(-2,5,1);
   hands.add(rig,sun,new T.HemisphereLight(0xfff9ee,0xb8c6d5,1.86));
   limb(rig,[[-.681,-.553,-.021],[-.433,-.387,-.343],[-.223,-.338,-.634],[-.066,-.252,-.727]],[.13,.142,.12,.09,.082],.82);
-  let phase=0,t=0,equipped=true,showHands=false;
+  const models=new Map();
+  let phase=0,t=0,slot=-1,swap=0,showHands=false;
+  function equip(index) {
+    if(index===slot)return;
+    if(slot>=0)for(const item of models.get(slot))item.visible=false;
+    slot=index;
+    if(!models.has(slot)) {
+      const model=slot===0?launcher():toy(slot,{add,oval,box});
+      const copy=model.clone();
+      gun.add(model);rig.add(copy);
+      models.set(slot,[model,copy]);
+    }
+    for(const item of models.get(slot))item.visible=true;
+    muzzle.position.z=[-1.66,-1.68,-1.56,-1.62,-1.57,-1.57,-1.34,-1.47,-1.72][slot];
+    swap=reduced.matches?0:1;
+  }
+  equip(0);
   function pose(dt,speed,aim,kick,{first,inspect,altitude}) {
     const air=altitude>0;
     if(!reduced.matches)t+=dt;
@@ -154,12 +171,16 @@ export function toddler() {
     const bob=.009*Math.sin(t*3)+.045*stride*Math.abs(Math.sin(phase));
     torso.position.y=bob;torso.position.z=kick*.068;
     figure.rotation.y=inspect?0:-.39+.04*Math.sin(t*1.8);
-    holding.visible=equipped&&!inspect;
+    swap=Math.max(0,swap-dt*4.6);
+    const swing=slot===1?Math.sin(kick*Math.PI)*.96:0;
+    holding.visible=!inspect;
     resting.visible=!holding.visible;
-    shoulder.rotation.x=aim+kick*.16;gun.rotation.y=-.042;
-    showHands=equipped&&first;
-    rig.position.set(.46+stride*Math.sin(phase)*.017,-.405+bob*.43-kick*.014,-.63+kick*.128);
-    rig.rotation.set(.074+kick*.105,.164,-.08,'YXZ');
+    shoulder.rotation.x=aim+kick*.16-swap*.7+swing*.51;
+    shoulder.rotation.y=swing*.88;
+    gun.rotation.y=-.042;
+    showHands=first;
+    rig.position.set(.46+stride*Math.sin(phase)*.017,-.405+bob*.43-kick*.014-.38*swap,-.63+kick*.128);
+    rig.rotation.set(.074+kick*.105+swing*.29,.164+swing*.52,-.08-swap*.42-swing*.51,'YXZ');
   }
   function drawHands(renderer,camera) {
     if(!showHands)return;
@@ -172,5 +193,5 @@ export function toddler() {
     renderer.render(hands,lens);
     renderer.autoClear=clear;
   }
-  return {root,muzzle,pose,drawHands,equip(value){equipped=value;}};
+  return {root,muzzle,pose,drawHands,equip};
 }

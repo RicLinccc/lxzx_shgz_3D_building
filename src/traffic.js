@@ -95,7 +95,7 @@ export function createTraffic(campus,street,eastRoad,westRoad) {
       if(car.destroyed)return;
       hit.copy(point).applyMatrix4(car.inverse);
       if(hulls.every(h=>h.distanceToPoint(hit)>radius*.78))return;
-      car.destroyed=true;
+      car.destroyed=true;car.origin=point.clone();
       groups.forEach(({mesh,transforms},group)=>{
         transforms.forEach((_,part)=>{
           const i=index*transforms.length+part;
@@ -111,11 +111,39 @@ export function createTraffic(campus,street,eastRoad,westRoad) {
       });
     });
   }
+  // Lift the complete car out of the instanced traffic stream.
+  function take(point,radius) {
+    const index=cars.findIndex(car=>{
+      if(car.destroyed)return false;
+      hit.copy(point).applyMatrix4(car.inverse);
+      return hulls.some(h=>h.distanceToPoint(hit)<=radius);
+    });
+    if(index<0)return;
+    const car=cars[index],parts=[];
+    car.destroyed=true;car.origin=point.clone();
+    for(const {mesh,transforms} of groups) {
+      transforms.forEach((_,j)=>{
+        const i=index*transforms.length+j;
+        if(mesh.castShadow||mesh.geometry.type!=='PlaneGeometry') {
+          const matrix=new THREE.Matrix4(),color=new THREE.Color();
+          mesh.getMatrixAt(i,matrix);mesh.getColorAt(i,color);
+          parts.push({matrix,color,geometry:mesh.geometry});
+        }
+        mesh.setMatrixAt(i,hidden);
+      });
+      mesh.instanceMatrix.needsUpdate=true;
+    }
+    return parts;
+  }
+  function repair(point,radius) {
+    for(const car of cars)if(car.destroyed&&car.origin?.distanceTo(point)<=radius)car.destroyed=false;
+    update(time);
+  }
   function reset() {
     for(const car of cars)car.destroyed=false;
     update(time);
   }
   update(0);
-  return {update,trace,breakCars,reset,setTerrain(value){terrain=value;},
+  return {update,trace,breakCars,take,repair,reset,setTerrain(value){terrain=value;},
     setNight(amount){lamps.color.setScalar(.7+amount*2);}};
 }

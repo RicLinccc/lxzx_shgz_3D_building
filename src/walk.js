@@ -1,3 +1,4 @@
+import { tools,icon } from './toys.js';
 import * as THREE from 'three';
 import { createMouseLook } from './look.js';
 
@@ -24,6 +25,7 @@ export function createWalk(canvas,ground,exit,render) {
     stick.firstElementChild.style.transform='';
   }
   function release() {
+    game?.release();
     keys.clear();drag=null;resetPad();inspect=false;
     mouse.reset(performance.now());
   }
@@ -44,30 +46,51 @@ export function createWalk(canvas,ground,exit,render) {
     if(active&&altitude===0&&verticalSpeed===0) verticalSpeed=9.3;
   }
   function fire() {
-    if(!active||inspect||slot!==0)return;
+    if(!active||inspect)return;
     // Aim with the latest mouse events even when the click precedes the next frame.
     mouse.consume(1/60,(dx,dy)=>{look(dx,dy);position();});
     game.fire(camera);
   }
   function choose(index) {
-    slot=(index+9)%9;
-    Array.from(id('hotbar').children).forEach((button,i)=>button.setAttribute('aria-pressed',i===slot));
-    document.body.classList.toggle('unarmed',slot!==0);
-    game?.equip(slot===0);
+    game?.release();
+    slot=(index+tools.length)%tools.length;
+    Array.from(id('hotbar').querySelectorAll('button')).forEach((button,i)=>button.setAttribute('aria-pressed',i===slot));
+    const [name,hint,color]=tools[slot];
+    id('toolName').textContent=name;
+    id('toolHint').textContent=hint;
+    id('fire').title=name+' · '+hint;
+    id('fire').setAttribute('aria-label',name);
+    id('fire').innerHTML=slot?icon(slot):rocketIcon;
+    id('fire').classList.toggle('toy',slot>0);
+    id('power').hidden=slot!==0;
+    id('hotbar').style.setProperty('--accent',color);
+    game?.equip(slot);
   }
-  for(let i=0;i<9;i++) {
+  const rocketIcon=id('fire').innerHTML;
+  for(let i=0;i<tools.length;i++) {
     const button=document.createElement('button');
-    button.title=(i?'空物品栏':'火箭筒')+' ('+(i+1)+')';
+    button.title=tools[i][0]+' ('+(i+1)+')';
     button.setAttribute('aria-label',button.title);
     button.innerHTML='<span>'+(i+1)+'</span>';
-    if(i===0)button.append(id('launcherIcon').content.cloneNode(true));
+    if(i)button.insertAdjacentHTML('beforeend',icon(i));
+    else button.append(id('launcherIcon').content.cloneNode(true));
     button.onclick=()=>choose(i);
     id('hotbar').append(button);
   }
   choose(0);
   id('perspective').onclick=switchCamera;
   id('jump').onpointerdown=e=>{e.preventDefault();jump();};
-  id('fire').onclick=fire;
+  const trigger=id('fire');
+  trigger.onpointerdown=e=>{
+    if(e.button!==0)return;
+    trigger.setPointerCapture(e.pointerId);fire();
+  };
+  trigger.onlostpointercapture=()=>game?.release();
+  trigger.onclick=e=>{if(!e.detail){fire();game?.release();}};
+  addEventListener('pointerup',e=>{
+    if(e.button===0&&e.pointerType==='mouse')game?.release();
+  });
+  addEventListener('pointercancel',()=>game?.release());
   function hint() {
     document.body.classList.toggle('mouse-locked',locked());
     id('mouseHint').textContent=locked()?'Esc  释放鼠标':blocked?'拖动瞄准 · 点击发射':'点击画面锁定鼠标';
@@ -121,7 +144,9 @@ export function createWalk(canvas,ground,exit,render) {
     if(locked()){fire();return;}
     if(event.pointerType==='mouse'&&!blocked){lock();return;}
     canvas.setPointerCapture(event.pointerId);
-    drag={id:event.pointerId,left:event.clientX,top:event.clientY,distance:0};
+    const firing=slot===3&&event.pointerType==='mouse';
+    if(firing)fire();
+    drag={id:event.pointerId,left:event.clientX,top:event.clientY,distance:0,firing};
   });
   canvas.addEventListener('pointermove',event=>{
     if(drag?.id!==event.pointerId||locked())return;
@@ -134,10 +159,14 @@ export function createWalk(canvas,ground,exit,render) {
   canvas.addEventListener('contextmenu',event=>{if(active)event.preventDefault();});
   canvas.addEventListener('pointerup',event=>{
     if(drag?.id!==event.pointerId)return;
-    if(drag.distance<6)fire();
+    if(!drag.firing&&drag.distance<6){fire();game.release();}
     drag=null;
   });
-  canvas.addEventListener('lostpointercapture',event=>{if(drag?.id===event.pointerId) drag=null;});
+  canvas.addEventListener('lostpointercapture',event=>{
+    if(drag?.id!==event.pointerId)return;
+    if(drag.firing)game.release();
+    drag=null;
+  });
   canvas.addEventListener('wheel',event=>{
     if(!active||!event.deltaY)return;
     event.preventDefault();choose(slot+Math.sign(event.deltaY));
@@ -166,7 +195,7 @@ export function createWalk(canvas,ground,exit,render) {
     if(event.repeat)return;
     if(code==='Space') jump();
     if(code==='KeyV') switchCamera();
-    if(code==='KeyC'&&!first){inspect=true;position();}
+    if(code==='KeyC'&&!first){game.release();inspect=true;position();}
     if(code==='KeyM')exit();
     if(code==='KeyR')id('restore').click();
     if(code==='KeyQ')game.cyclePower();
