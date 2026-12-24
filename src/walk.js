@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createMouseLook } from './look.js';
 
 const id=name=>document.getElementById(name);
 export function createWalk(canvas,ground,exit,render) {
@@ -8,6 +9,8 @@ export function createWalk(canvas,ground,exit,render) {
   let left=474,depth=534,base=.51,altitude=0,verticalSpeed=0;
   let first=false,inspect=false,slot=0,blocked=!canvas.requestPointerLock,lastUnlock=-Infinity;
   const locked=()=>document.pointerLockElement===canvas;
+  const mouse=createMouseLook();
+  let pending=false,legacyRequest=false;
   function resize() {
     camera.aspect=innerWidth/innerHeight;
     camera.fov=THREE.MathUtils.clamp(62/camera.aspect,54,76);
@@ -22,6 +25,7 @@ export function createWalk(canvas,ground,exit,render) {
   }
   function release() {
     keys.clear();drag=null;resetPad();inspect=false;
+    mouse.reset(performance.now());
   }
   function home(index=0) {
     release();
@@ -31,6 +35,7 @@ export function createWalk(canvas,ground,exit,render) {
   }
   function switchCamera() {
     if(!active)return;
+    mouse.reset(performance.now());
     first=!first;inspect=false;
     id('perspective').textContent=first?'第一人称':'第三人称';
     position();render();
@@ -39,7 +44,10 @@ export function createWalk(canvas,ground,exit,render) {
     if(active&&altitude===0&&verticalSpeed===0) verticalSpeed=9.3;
   }
   function fire() {
-    if(active&&!inspect&&slot===0) game.fire(camera);
+    if(!active||inspect||slot!==0)return;
+    // Aim with the latest mouse events even when the click precedes the next frame.
+    mouse.consume(1/60,(dx,dy)=>{look(dx,dy);position();});
+    game.fire(camera);
   }
   function choose(index) {
     slot=(index+9)%9;
@@ -61,19 +69,34 @@ export function createWalk(canvas,ground,exit,render) {
   id('jump').onpointerdown=e=>{e.preventDefault();jump();};
   id('fire').onclick=fire;
   function hint() {
+    document.body.classList.toggle('mouse-locked',locked());
     id('mouseHint').textContent=locked()?'Esc  释放鼠标':blocked?'拖动瞄准 · 点击发射':'点击画面锁定鼠标';
   }
   function failed() {
+    if(locked())return;
+    pending=false;
+    if(performance.now()-lastUnlock<1600){hint();return;}
     blocked=true;hint();
-    // Chromium may reject a new request briefly after the user presses Escape.
-    if(performance.now()-lastUnlock<1600)setTimeout(()=>{blocked=false;hint();},1800);
   }
-  function lock() {
-    if(locked()||!canvas.requestPointerLock) return;
-    try {canvas.requestPointerLock()?.catch(failed);} catch {failed();}
+  function lock(raw=true) {
+    if(locked()||pending||!canvas.requestPointerLock)return;
+    pending=true;
+    // Request raw deltas on supported systems. Some embedded browsers only
+    // support ordinary pointer lock, or signal failure exclusively via an event.
+    function reject(error) {
+      pending=false;
+      if(raw&&['NotSupportedError','TypeError'].includes(error.name)) lock(false);
+      else failed();
+    }
+    try {
+      const request=raw?canvas.requestPointerLock({unadjustedMovement:true}):canvas.requestPointerLock();
+      legacyRequest=!request;
+      request?.catch(reject);
+    } catch(error){reject(error);}
   }
-  document.addEventListener('pointerlockerror',failed);
+  document.addEventListener('pointerlockerror',()=>{if(legacyRequest&&pending)failed();});
   document.addEventListener('pointerlockchange',()=>{
+    pending=false;
     if(locked()){
       blocked=false;
       document.body.classList.remove('show-time');
@@ -88,10 +111,10 @@ export function createWalk(canvas,ground,exit,render) {
     if(inspect) return;
     heading-=horizontal;
     pitch=THREE.MathUtils.clamp(pitch-vertical,-1.34,1.31);
-    position();render();
   }
   document.addEventListener('mousemove',event=>{
-    if(active&&locked())look(event.movementX*.0021,event.movementY*.0021);
+    if(!active||!locked()||inspect||document.hidden||!document.hasFocus())return;
+    mouse.move(event.movementX,event.movementY,event.timeStamp);
   });
   canvas.addEventListener('pointerdown',event=>{
     if(!active||drag||event.button!==0) return;
@@ -154,9 +177,11 @@ export function createWalk(canvas,ground,exit,render) {
     if(event.code==='KeyC'&&inspect){inspect=false;position();}
   });
   addEventListener('blur',release);
+  addEventListener('focus',release);
   document.addEventListener('visibilitychange',release);
   function tick(delta) {
     if(!active)return false;
+    if(locked())mouse.consume(delta,look);
     document.body.classList.toggle('inspecting',inspect);
     const turn=keys.has('ArrowRight')-keys.has('ArrowLeft');
     if(turn) heading-=turn*delta*1.68;

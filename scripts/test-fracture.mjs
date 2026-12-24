@@ -53,3 +53,32 @@ for(let k=0;k<5;k++){
   assert.equal(trace(40).z,40.5);
 }
 console.log('75 blasts, 5 restores, wall penetration, collision and finite transforms passed.');
+
+// The beam is outside the cut radius. Removing its only support must start a fall.
+const frame=new T.Group();
+const bridge=new T.InstancedMesh(mesh.geometry,mesh.material,2);
+frame.add(bridge);
+bridge.setMatrixAt(0,new T.Matrix4().makeScale(.6,7,.6).setPosition(30,4,30));
+bridge.setMatrixAt(1,new T.Matrix4().makeScale(6,.4,1).setPosition(30,7.7,30));
+for(let i=0;i<2;i++)bridge.setColorAt(i,new T.Color('gray'));
+const gravity=await fracture(frame,{batches:[{mesh:bridge,count:2,kind:'box'}],panels:[]});
+gravity.blast(v(30,3,30),0);
+function beamHeight() {
+  for(const group of frame.children.slice(1,4)) {
+    for(let i=0;i<group.count;i++) {
+      const transform=new T.Matrix4();
+      group.getMatrixAt(i,transform);
+      if(new T.Vector3().setFromMatrixScale(transform).x>4)return transform.elements[13];
+    }
+  }
+  assert.fail('unsupported beam did not become a dynamic rigid body');
+}
+gravity.tick(1/60);
+const start=beamHeight();
+assert.ok(start>7.5);
+// The blast also pushes upward, so check the descent after the initial impulse.
+for(let i=0;i<150;i++)gravity.tick(1/60);
+assert.ok(beamHeight()>.5&&beamHeight()<start-2,'beam did not fall under gravity');
+gravity.reset();
+assert.equal(gravity.trace(v(30,9,30),v(30,6,30)).y.toFixed(1),'7.9');
+console.log('Detached beam fell under gravity and restored correctly.');

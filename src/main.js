@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { buildShuren, shurenPlaces, northAngle } from './shuren.js';
 import { buildCampus } from './campus.js';
 import { createDaylight } from './daylight.js';
 import { createWalk } from './walk.js';
@@ -11,8 +12,8 @@ import { createGame } from './third.js';
 const byId = name => document.getElementById(name);
 const message = byId('message');
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
-const intro=createIntro(reduce);
-const places = [
+const intro=createIntro(reduce,launch);
+const lingxiPlaces = [
   ['校园总览',558,296,0,0,-.26,.79,'M3 8 12 3l9 5v9l-9 5-9-5zM3 8l9 5 9-5M12 13v9'],
   ['教学区',610,256,44,515,-.36,.58,'M2 8 12 3l10 5-10 5zM6 11v6q6 5 12 0v-6M22 8v8'],
   ['西侧楼群',207,282,48,455,.47,.66,'M3 21V4h11v17M14 9h7v12M2 21h20M7 8h3M7 12h3M7 16h3M17 13h1M17 17h1'],
@@ -37,7 +38,18 @@ const places = [
   ['跨河连廊',561,297,10,132,-.21,.29,'',true]
 ];
 
-function start() {
+function start(school) {
+  const shuren=school==='shuren';
+  const places=shuren?shurenPlaces:lingxiPlaces;
+  const detailIndices=shuren?places.map((_,i)=>i).slice(6):[10,19,20,11,12,13,18,17,14,6,16,15];
+  const north=shuren?northAngle:0;
+  if(shuren) {
+    document.body.classList.add('shuren');
+    document.querySelector('header h1').textContent='树人中学';
+    document.querySelector('header p').textContent='SHUREN HIGH SCHOOL';
+    byId('view').setAttribute('aria-label','树人中学三维沙盘');
+  }
+  document.title=(shuren?'树人中学':'灵溪中学 · 三禾高中')+' | 3D 校园';
   const renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,powerPreference:'high-performance'});
   byId('view').append(renderer.domElement);
   renderer.shadowMap.enabled=true;
@@ -66,14 +78,23 @@ function start() {
   controls.rotateSpeed=.65;
   controls.zoomSpeed=1.3;
   const orbit=createOrbitMotion(controls,orbitRadius);
-  const {bounds,setNight,ground,traffic,campus,damage}=buildCampus(scene);
+  const {bounds,setNight,ground,traffic,campus,damage,spawns,framing}=shuren?buildShuren(scene):buildCampus(scene);
   const mist=new THREE.FogExp2(0xd4e5eb,.00165);
   // 正交相机横向恒为 1200 单位（left/right=∓600），纵向随窗口比例变化。
   // 按包围盒在相机右/上方向上的投影，算出能完整容纳校园的最大缩放，替代原先按机位手写的视野常数。
-  function fitZoom(yaw,pitch,aspect,padding) {
+  function fitZoom(yaw,pitch,aspect,padding,center) {
     const half=bounds.getSize(new THREE.Vector3()).multiplyScalar(.5);
     const rightX=Math.cos(yaw), rightZ=-Math.sin(yaw);
     const upX=-Math.sin(yaw)*Math.cos(pitch), upY=Math.sin(pitch), upZ=-Math.cos(yaw)*Math.cos(pitch);
+    if(framing&&center) {
+      let halfW=0,halfH=0;
+      for(const p of framing) {
+        const x=p.x-center.x,z=p.z-center.z;
+        halfW=Math.max(halfW,Math.abs(rightX*x+rightZ*z));
+        halfH=Math.max(halfH,Math.abs(upX*x+upY*(p.y-center.y)+upZ*z));
+      }
+      return 600/(Math.max(halfW,aspect*halfH)*padding);
+    }
     const projectedWidth=Math.abs(rightX)*half.x+Math.abs(rightZ)*half.z;
     const projectedHeight=Math.abs(upX)*half.x+Math.abs(upY)*half.y+Math.abs(upZ)*half.z;
     return Math.min(600/(projectedWidth*padding),600/(aspect*projectedHeight*padding));
@@ -84,7 +105,7 @@ function start() {
   const sky=createDaylight(scene,renderer,setNight,render,mist,weather);
   const nav=document.querySelector('nav');
   const details=byId('detail');
-  for(const index of [10,19,20,11,12,13,18,17,14,6,16,15]) details.add(new Option(places[index][0],String(index)));
+  for(const index of detailIndices) details.add(new Option(places[index][0],String(index)));
   details.onchange=()=>focus(Number(details.value));
   const needle=byId('compass').querySelector('svg');
   let selected=0, overhead=false, animation=0, frame=0, manual=false;
@@ -99,7 +120,7 @@ function start() {
     // Pointer Lock requires the user gesture, before the async physics initialization.
     if(event.isTrusted&&event.pointerType!=='touch'&&matchMedia('(any-pointer:fine)').matches) walk.lock();
     try {
-      game??=await createGame(campus,damage,ground);
+      game??=await createGame(campus,damage,ground,spawns);
       walk.attach(game);
       walk.home(selected);
       mode(true);
@@ -180,9 +201,6 @@ function start() {
     const expanded=document.body.classList.toggle('show-time');
     byId('walkTime').setAttribute('aria-expanded',expanded);
   };
-  addEventListener('keydown',event=>{
-    if(opening&&['Escape','Space','Enter'].includes(event.code)) {event.preventDefault();intro.enter();}
-  });
   function tick(time) {
     const delta=previous?Math.min(.1,(time-previous)/1000):0;
     previous=time;
@@ -220,13 +238,13 @@ function start() {
     button.dataset.index=String(index);
     button.onclick=()=>focus(index);
     if(!place[8]) nav.append(button);
-    if(!index||index>=11) return null;
+    if(!index||!place[7]) return null;
     const marker=document.createElement('button');
     marker.className='marker';
     marker.textContent=name;
     marker.onclick=button.onclick;
     byId('labels').append(marker);
-    return {marker,point:new THREE.Vector3(index===1?136:left-564,height,depth-290)};
+    return {marker,point:new THREE.Vector3(!shuren&&index===1?700:left,height,depth).add(campus.position)};
   });
   function draw(time) {
     frame=0;
@@ -248,7 +266,7 @@ function start() {
       intro.campusReady();
     }
     if(walking||opening) return;
-    needle.style.transform=`rotate(${orbit.yaw.value}rad)`;
+    needle.style.transform=`rotate(${orbit.yaw.value-north}rad)`;
     const visible=[];
     const order=[selected,...places.map((_,index)=>index).filter(index=>index&&index!==selected)];
     for(const index of order) {
@@ -259,7 +277,7 @@ function start() {
       // 先显示再量真实尺寸，避免固定像素阈值在窄屏上把标签大面积误判为重叠
       marker.hidden=false;
       const width=marker.offsetWidth, height=marker.offsetHeight;
-      const hidden=selected>=11||index===selected||left<48||left>innerWidth-80||top<126||top>innerHeight-92
+      const hidden=(selected&&!markers[selected])||index===selected||left<48||left>innerWidth-80||top<126||top>innerHeight-92
         ||(left<322&&top<305)||(left>innerWidth-226&&top<198)
         ||visible.some(([x,y,w,h])=>Math.abs(left-x)<(width+w)/2+8&&Math.abs(top-y)<(height+h)/2+12);
       marker.hidden=hidden;
@@ -284,7 +302,7 @@ function start() {
     if(walking) {mode(false);instant=true;}
     manual=false;
     selected=index;
-    details.value=index>=10||index===6?String(index):'';
+    details.value=detailIndices.includes(index)?String(index):'';
     overhead=flat;
     byId('plan').setAttribute('aria-pressed',flat);
     Array.from(nav.children).forEach(button=>{
@@ -293,17 +311,18 @@ function start() {
       button.setAttribute('aria-pressed',active);
     });
     const [,left,depth,level,width,azimuth,elevation]=places[index];
-    const target=new THREE.Vector3(left-564,index>=11?level:index===10?level/2:index?14:10,depth-290);
+    const targetHeight=shuren?level:index>=11?level:index===10?level/2:index?14:10;
+    const target=new THREE.Vector3(left,targetHeight,depth).add(campus.position);
     const aspect=innerWidth/innerHeight;
     const portrait=aspect<.72;
     // 竖屏时让校园长轴竖直排布，避免斜放后上下留出大片空白
-    const yaw=flat?0:portrait&&!index?-Math.PI/2:azimuth;
+    const yaw=flat?north:portrait&&!index&&!shuren?-Math.PI/2:azimuth;
     const pitch=flat?.0001:Math.PI/2-elevation;
     const compact=innerWidth<=760;
-    const topSpace=Math.min(innerHeight*.34,compact?221:innerHeight*.155);
+    const topSpace=Math.min(innerHeight*.34,compact?221:innerHeight*(shuren?.085:.155));
     const bottomSpace=Math.min(innerHeight*.15,compact?88:76);
     const available=innerHeight-topSpace-bottomSpace;
-    const zoom=index?Math.min(14,1200/Math.max(width,aspect*width*.78)):fitZoom(yaw,pitch,innerWidth/available,flat?1.12:1.06);
+    const zoom=index?Math.min(14,1200/Math.max(width,aspect*width*.78)):fitZoom(yaw,pitch,innerWidth/available,shuren?1.01:flat?1.12:1.06,target);
     if(!index) {
       const offset=(topSpace-bottomSpace)*600/(innerWidth*zoom);
       target.addScaledVector(new THREE.Vector3(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch)),offset);
@@ -326,7 +345,6 @@ function start() {
     animate(begin);
   }
   function resize() {
-    if(opening) intro.resize();
     const oldTop=camera.top;
     renderer.setPixelRatio(Math.min(devicePixelRatio,2));
     renderer.setSize(innerWidth,innerHeight);
@@ -364,11 +382,11 @@ function start() {
   resize();
   requestAnimationFrame(tick);
 }
-requestAnimationFrame(()=>requestAnimationFrame(()=>{
-  try {start();} catch(error) {
+function launch(school) {
+  try {start(school);} catch(error) {
     byId('intro').hidden=true;
     document.body.classList.remove('opening');
     message.innerText='三维场景加载失败，请使用支持 WebGL 2 的浏览器并启用硬件加速。';
     console.error(error);
   }
-}));
+}

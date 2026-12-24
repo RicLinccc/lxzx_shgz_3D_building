@@ -18,7 +18,8 @@ if (!BROWSER) throw new Error('找不到 Edge/Chrome，请设置 EDGE_PATH');
 
 const ROOT = resolve(import.meta.dirname, '..');
 const PAGE_URL = 'file:///' + resolve(ROOT, 'index.html').replaceAll('\\', '/');
-const OUT_DIR = resolve(ROOT, '.qa/angles');
+const shuren=process.argv.includes('--shuren');
+const OUT_DIR = resolve(ROOT, shuren?'.qa/shuren':'.qa/angles');
 const PORT = 9333;
 const PROFILE = resolve(ROOT, '.qa/tmp/profile');
 
@@ -111,16 +112,26 @@ class Cdp {
   close() { this.#ws.close(); }
 }
 
-const only = process.argv[2];
-const selected = SHOTS.filter(s => !only || s.name.includes(only) || String(SHOTS.indexOf(s) + 1) === only);
-if (!selected.length) throw new Error(`没有匹配的机位：${only}`);
+const filters=process.argv.slice(2).filter(s=>!s.startsWith('--'));
+const shots=shuren?[
+  {name:'entry',intro:true},{name:'overview',preset:0},{name:'plan',plan:true},
+  {name:'tower',detail:'校名塔楼'},{name:'gate',preset:5},{name:'teaching',preset:1},
+  {name:'court',preset:4},{name:'garden',preset:3},{name:'yard',preset:2},
+  {name:'west',detail:'西侧道路'},{name:'north',detail:'北楼'},{name:'east',detail:'东侧楼群'},
+  {name:'basketball',detail:'篮球场'},{name:'avenue',detail:'林荫道'},
+  {name:'plaza',detail:'门前广场'},{name:'mobile',preset:0,viewport:SHOTS[7].viewport},
+  {name:'night',preset:0,weather:'clear',hour:0},
+  {name:'walk',walk:true,weather:'clear',hour:12}
+]:SHOTS;
+const selected=shots.filter((s,i)=>!filters.length||filters.some(value=>s.name.includes(value)||String(i+1)===value));
+if (!selected.length) throw new Error(`没有匹配的机位：${filters.join(', ')}`);
 
 await mkdir(OUT_DIR, { recursive: true });
 await rm(PROFILE, { recursive: true, force: true });
 
 const browser = spawn(BROWSER, [
   '--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${PROFILE}`,
-  '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--hide-scrollbars',
+  '--disable-extensions', '--disable-background-networking', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--hide-scrollbars',
   '--window-size=1600,1000', '--no-first-run', '--no-default-browser-check', PAGE_URL,
 ], { stdio: 'ignore' });
 
@@ -131,18 +142,34 @@ try {
   await client.send('Runtime.enable');
   await client.send('Log.enable');
   await client.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-  await sleep(3000); // 首帧构建 + 阴影烘焙
+  for(let i=0;!await client.eval('document.getElementById("skip")?.disabled===false');i++) {
+    if(i>100)throw new Error('学校选择器未就绪 '+client.logs.join(' '));
+    await sleep(100);
+  }
   const blank = await client.eval('document.getElementById("message").textContent');
   if (blank) throw new Error('场景未就绪：' + blank + (client.logs.length ? '\n' + client.logs.join('\n') : ''));
+  if(shuren)await client.eval(`document.querySelector('[data-school="shuren"]').click();true`);
   if (selected.some(shot => shot.intro)) {
     await client.send('Emulation.setDeviceMetricsOverride', DESKTOP);
     const image = await settledScreenshot(client);
     await writeFile(resolve(OUT_DIR, '25-intro.png'), Buffer.from(image, 'base64'));
     console.log('  ✓ 25-intro.png');
+    if(shuren) {
+      await client.send('Emulation.setDeviceMetricsOverride',SHOTS[7].viewport);
+      const mobile=await settledScreenshot(client);
+      await writeFile(resolve(OUT_DIR,'entry-mobile.png'),Buffer.from(mobile,'base64'));
+      await client.send('Emulation.setDeviceMetricsOverride',DESKTOP);
+    }
   }
+  if(process.argv.includes('--flight'))await client.send('Emulation.setEmulatedMedia',{features:[]});
   await client.eval('document.getElementById("skip").click(); true');
-  await sleep(400);
-  if (!await client.eval('document.getElementById("intro").hidden')) throw new Error('未进入校园总览');
+  for(let i=0;!await client.eval('document.getElementById("intro").hidden');i++) {
+    if(i>200)throw new Error('未进入校园总览 '+client.logs.join(' '));
+    await sleep(100);
+  }
+  await client.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  const title=await client.eval('document.querySelector("h1").textContent');
+  if(!title.includes(shuren?'树人中学':'灵溪中学'))throw new Error('学校不匹配 '+title);
   await client.eval(`const slider=document.getElementById('time');slider.value=900;slider.dispatchEvent(new Event('input'));true`);
 
   for (const shot of selected) {
@@ -185,7 +212,8 @@ try {
     await writeFile(resolve(OUT_DIR, shot.name + '.png'), Buffer.from(data, 'base64'));
     console.log('  ✓ ' + shot.name + '.png');
   }
-  if (client.logs.length) console.log('页面报错：\n' + client.logs.join('\n'));
+  if (client.logs.some(line=>!line.startsWith('CONSOLE '))) throw new Error(client.logs.join('\n'));
+  if (client.logs.length) console.log(client.logs.join('\n'));
   else console.log('页面无 JS 报错');
 } finally {
   client?.close();

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>灵溪中学 · 三禾高中 | 3D 校园 V2.7</title>
+<title>灵溪中学 · 树人中学 | 3D 校园</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 52% 40%,#f4f8f7,#dce9ee 85%);color:#173948;font:14px 'Microsoft YaHei','PingFang SC',sans-serif;overflow:hidden;user-select:none}button{color:inherit;font:inherit;background:none;border:0;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background .18s,color .18s}button:hover{background:#e5f2f2}button:active{transform:scale(.96)}button:focus-visible{outline:3px solid #35adad}svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}#view,canvas,#labels{position:fixed;inset:0;width:100%;height:100%;display:block}canvas{touch-action:none;cursor:grab}canvas:active{cursor:grabbing}#labels{pointer-events:none}header{position:fixed;top:30px;left:34px;display:flex;gap:15px;align-items:center;pointer-events:none}.logo{width:51px;height:51px;background:#106c70;border-radius:16px;color:white;display:grid;place-items:center;box-shadow:0 5px 14px #12566122}.logo svg{width:35px;height:35px;stroke-width:1.35}h1{font-size:23px;letter-spacing:1.4px;margin:0;font-weight:750}h1 small{font-size:16px;font-weight:500;letter-spacing:1px}header p{font:bold 10px Arial,sans-serif;letter-spacing:2.65px;margin:6px 0 0;color:#476876}.panel{background:#ffffffed;box-shadow:0 6px 22px #244f6014,0 1px 4px #244f600c;border:1px solid #fff;border-radius:16px;display:flex;padding:5px;gap:3px}.tools{position:fixed;right:32px;top:30px}.panel button{height:40px;min-width:40px;border-radius:11px;gap:7px}.tools button{padding:0 12px;font-size:13px}.tools button[aria-pressed=true]{color:#066f70;background:#def0ec}.rail{position:fixed;right:32px;bottom:34px;flex-direction:column}.rail button+button{border-top:1px solid #e6eef0;border-radius:0}.rail button:hover{border-radius:10px}.rail #compass{height:49px;position:relative}.rail #compass svg{width:32px;height:32px;stroke:none}nav{position:fixed;left:50%;transform:translateX(-50%);bottom:34px;white-space:nowrap}nav.panel{padding:7px;gap:4px;border-radius:20px}nav.panel button{height:46px;padding:0 19px;font-weight:600;border-radius:14px}nav button.active{color:white;background:#106e70;box-shadow:0 3px 9px #106e7030}.marker{position:absolute;left:0;top:0;white-space:nowrap;pointer-events:auto;padding:7px 12px;color:#193c46;background:#fffffff5;box-shadow:0 3px 12px #13364133;border:1px solid white;border-radius:9px;font-size:13px;font-weight:600;will-change:transform}.marker:after,.marker:before{content:'';position:absolute;top:100%;left:50%;background:white;width:2px;height:20px;margin-left:-1px;box-shadow:0 1px 3px #1235}.marker:before{top:calc(100% + 16px);width:7px;height:7px;border:2px solid white;margin-left:-5.5px;border-radius:50%;background:#118a83;z-index:1}.marker:hover{background:#116e70;color:white}.hint{position:fixed;left:34px;bottom:39px;color:#506f7b;font-size:12px;display:flex;gap:8px;align-items:center;line-height:1.8;pointer-events:none}.hint svg{height:25px;width:23px}#message{position:absolute;top:48%;width:100%;text-align:center;line-height:2;pointer-events:none}#message:empty{display:none}[hidden]{display:none!important}
 @media(max-width:1100px){.hint{display:none}nav.panel button{padding:0 13px}.rail{right:18px;bottom:100px}.tools{right:18px;top:18px}header{left:18px;top:18px}}
@@ -23,6 +23,8 @@
 .ticks{grid-column:1/-1;display:flex;justify-content:space-between}.clock .ticks button{font:600 11px 'Segoe UI',sans-serif;min-width:18px;height:20px;padding:0;opacity:.8}.clock .ticks button:hover{color:#00878c}
 .night .clock .ticks button:hover{color:#fff}header{text-shadow:0 1px 5px #ffffffd9}.night header{text-shadow:0 1px 5px #07132d}
 .hint{color:#244657;background:#ffffffc9;padding:7px 12px;border-radius:13px}.night .hint{background:#102538d9}
+.shuren header{border-radius:16px;background:#ffffffed;padding-right:14px;box-shadow:0 5px 14px #12566122}
+.shuren.night header{background:#122a43eb}
 .detail{position:fixed;right:32px;top:94px;padding:0 10px;gap:6px;align-items:center;border-radius:13px}.detail svg{width:17px}.detail select{font:inherit;color:inherit;cursor:pointer;background:transparent;border:none;height:37px}.detail option{color:#16394d;background:white}
 @media(max-width:1100px){.clock{left:18px;top:84px;width:236px}.detail{right:18px;top:80px}}
 @media(max-width:760px){.clock{left:15px;top:69px;width:calc(100% - 166px);max-width:265px;grid-template-columns:27px auto 1fr;gap:0 6px;padding:7px 11px 2px}.clock output{font-size:17px}.clock #period{text-align:right;font-size:11px}.clock #cycle{min-width:25px;width:25px;height:25px}.detail{top:69px;right:17px;font-size:12px}.detail select{height:34px}#time{margin:0;height:21px}.clock .ticks button{height:17px;font-size:10px}}
@@ -39,12 +41,18 @@
 .film-title span{font:500 clamp(13px,1.1vw,19px) 'STSong','SimSun',serif;letter-spacing:.65em;padding-left:.65em}
 .film-title span:before,.film-title span:after{content:'';width:clamp(32px,4vw,80px);height:1px;background:#ffe6ae80}
 .coordinates{font:clamp(10px,1vw,13px) 'Consolas',monospace;white-space:pre;color:#c0d9ee;letter-spacing:.1em;margin:clamp(18px,5vh,54px) auto 18px}
+.schools{display:flex;width:max-content;margin:0 auto 18px;border:1px solid #add7ff4d;border-radius:28px;background:#06162c80;padding:4px;gap:4px}
+.schools button{color:#c1d5ec;letter-spacing:.12em;padding:0 18px;height:38px;border-radius:21px;font-size:14px}
+.schools button:hover{background:#ffffff14}
+.schools button[aria-pressed=true]{color:#fff3da;background:#ffffff1c;box-shadow:inset 0 0 0 1px #ffdf9e99}
+.schools button[aria-pressed=true]::before{content:'';background:#ffdc97;border-radius:50%;width:6px;height:6px;margin-right:8px;box-shadow:0 0 9px #ffdc97ab}
 .loader{height:44px;letter-spacing:.24em;font-size:12px;color:#fff8e5}.loader i{display:block;width:166px;height:2px;background:#fff3;margin:12px auto;overflow:hidden}.loader i:after{content:'';display:block;height:100%;background:#ffda93;animation:loading 1.35s ease-in-out infinite}
 #skip{display:none;margin:auto;color:#152237;font-size:14px;font-weight:600;letter-spacing:.14em;gap:18px;padding:0 24px;height:44px;border-radius:24px;background:#f7dfaf;box-shadow:0 0 32px #eab65a24}#skip:hover{background:#fff0ce}#skip svg{width:18px}
 #intro.ready .loader{display:none}#intro.ready #skip{display:flex}
 @keyframes arrive{from{opacity:0;transform:scale(1.09);filter:blur(8px)}}@keyframes loading{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
 @media(max-aspect-ratio:23/20){.film-title{top:73%;left:50%}.film-title strong{font-size:clamp(35px,9vmin,68px)}.coordinates{margin:3vh auto 14px}}
-@media(max-height:460px){.coordinates{margin:10px auto}.film-title strong{font-size:32px}#skip,.loader{height:35px}}
+@media(max-aspect-ratio:23/20) and (max-height:640px){.film-title{top:70%}.film-title strong{font-size:32px}.coordinates{margin:10px auto}}
+@media(max-height:520px){.schools{margin-bottom:9px}.schools button{height:32px}.coordinates{margin:10px auto}.film-title strong{font-size:32px}#skip,.loader{height:35px}}
 .opening>:not(#intro,#sky,#view){visibility:hidden}.walking :is(header,.tools,.detail,.rail,.hint,nav,#labels,#walk),.walking:not(.show-time) .clock,body:not(.walking) .walk-ui{display:none}
 #walk{position:fixed;right:32px;top:144px;background:#106d70;color:white;gap:8px;height:40px;border-radius:14px;padding:0 17px;font-weight:600;box-shadow:0 3px 13px #16383b28}#walk:hover{background:#12585c}
 .walk-ui{position:fixed;inset:0;pointer-events:none;color:white;background:linear-gradient(#0c22343d,transparent 19%,transparent 75%,#07182752)}
@@ -72,6 +80,7 @@
 #restore:hover{background:#28566b}
 .walking #restore{top:27px;right:185px;height:42px;border-radius:24px;background:#102b3ed9;border:1px solid #ffffff42;z-index:1}
 .walking #view canvas{cursor:crosshair;outline:0}
+.walking.mouse-locked #view canvas{cursor:none}
 #walk svg{color:#ffe08a}#walk:disabled{opacity:.65}
 .aim{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);filter:drop-shadow(0 1px 2px #17252a)}
 .aim svg{display:block;width:38px;height:38px;stroke-width:1.6}
@@ -118,6 +127,10 @@
   <div class="film-title">
     <small>LINGXI HIGH SCHOOL</small><strong>灵溪中学</strong><span>三禾高中</span>
     <p class="coordinates"></p>
+    <div class="schools" role="group" aria-label="选择学校">
+      <button data-school="lingxi" aria-pressed="true">灵溪中学</button>
+      <button data-school="shuren" aria-pressed="false">树人中学</button>
+    </div>
     <div class="loader" role="status">正在加载校园<i></i></div>
     <button id="skip" disabled>点击进入校园<svg viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></button>
   </div>
@@ -188,7 +201,7 @@
   </div>
   <div id="stick" aria-label="移动摇杆"><span></span></div>
 </div>
-<div id="message" role="status">正在加载校园…</div>
+<div id="message" role="status"></div>
 <!--bundle-->
 </body>
 </html>

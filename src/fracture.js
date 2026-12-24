@@ -1,6 +1,7 @@
 import * as T from 'three';
 import R from '@dimforge/rapier3d-compat';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
+import { createTerrain } from './terrain.js';
 
 const V=T.Vector3, M=T.Matrix4, Q=T.Quaternion;
 const axes=['x','y','z'], hidden=new M().makeScale(0,0,0);
@@ -21,11 +22,16 @@ export async function fracture(campus,damage) {
   await (ready??=R.init());
   const world=new R.World({x:0,y:-19.6,z:0});
   world.timestep=step;
-  const grid=new Map(), changed=new Set(), fixed=new Map(), bodies=[];
+  const grid=new Map(), changed=new Set(), fixed=new Map(), bodies=[],assemblies=new Map();
+  const terrain=damage.land?createTerrain(campus,world,damage.land,surface):null;
+  const spans=new Map();
+  damage.terrain=terrain;
+  damage.traffic?.setTerrain?.(terrain);
   const rubble=new T.InstancedMesh(stone,surfaces,limit);
   const bars=new T.InstancedMesh(cube,surfaces,limit);
   const chips=new T.InstancedMesh(grit,surfaces,limit);
-  const moving=[rubble,bars,chips];
+  const tyres=new T.InstancedMesh(new T.CylinderGeometry(.5,.5,1,14).rotateX(Math.PI/2),surfaces,limit);
+  const moving=[rubble,bars,chips,tyres];
   const remnants=new T.InstancedMesh(cube,surfaces,4096);
   const slots=[];
   for(const mesh of [...moving,remnants]) {
@@ -33,7 +39,10 @@ export async function fracture(campus,damage) {
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     campus.add(mesh);
   }
-  const floor=world.createCollider(R.ColliderDesc.cuboid(800,2,500).setTranslation(600,-1.35,280).setFriction(.85));
+  // Standalone scenes without a height field use a flat floor.
+  const floorY=.65;
+  const floor=!terrain&&world.createCollider(new R.ColliderDesc(new R.HalfSpace(new V(0,1,0)))
+    .setTranslation(0,floorY,0).setFriction(.85));
   const box=new T.Box3(), temp=new V(), mat=new M();
   function cells(b,visit) {
     for(let x=Math.floor(b.min.x/16);x<=Math.floor(b.max.x/16);x++)
@@ -45,6 +54,11 @@ export async function fracture(campus,damage) {
     return found;
   }
   function register(p) {
+    if(p.tag) {
+      const key=p.tag.frame??p.tag;
+      if(!assemblies.has(key)) assemblies.set(key,new Set());
+      assemblies.get(key).add(p);
+    }
     const m=new M().compose(p.center,p.q,p.size);
     p.inv=p.q.clone().invert();
     p.bounds=new T.Box3(new V(-.5,-.5,-.5),new V(.5,.5,.5)).applyMatrix4(m);
@@ -54,7 +68,7 @@ export async function fracture(campus,damage) {
     });
     return p;
   }
-  for(const {mesh,kind,count} of damage.batches) {
+  for(const {mesh,kind,count,tags} of damage.batches) {
     for(let i=0;i<count;i++) {
       mesh.getMatrixAt(i,mat);
       const center=new V(),q=new Q(),size=new V(),color=new T.Color();
@@ -63,12 +77,20 @@ export async function fracture(campus,damage) {
       if(kind==='pole'||kind==='leaf') size.multiply(new V(2,kind==='leaf'&&mesh.geometry.type!=='ConeGeometry'?2:1,2));
       if(size.x*size.y*size.z<.0001) continue;
       if(kind!=='steel'&&center.y+size.y*.5<1.65) {
-        if(kind==='box'&&center.y+size.y*.5>.68&&size.x*size.z>8)
+        if(kind==='box'&&center.y+size.y*.5>(terrain ? .1 : .68)&&size.x*size.z>8)
           register({center,q,size,kind:'base'});
         continue;
       }
       const type=kind==='box'&&color.getHex()===0x48647a?'glass':kind;
-      register({mesh,i,center,q,size,color,kind:type});
+      const tag=tags?.get(i);
+      if(tag?.pier) {
+        const span=spans.get(tag.frame)??{left:Infinity,right:-Infinity,area:0};
+        span.left=Math.min(span.left,center.x);span.right=Math.max(span.right,center.x);
+        span.area+=size.x*size.z;
+        spans.set(tag.frame,span);
+      }
+      register({mesh,i,center,q,size,color,kind:type,
+        tag:tag?.pier?{...tag,area:size.x*size.z}:tag});
     }
   }
   for(const mesh of damage.panels) {
@@ -76,7 +98,17 @@ export async function fracture(campus,damage) {
     const size=mesh.geometry.boundingBox.getSize(new V());
     size.z=Math.max(size.z,.12);
     const center=mesh.geometry.boundingBox.getCenter(new V()).applyQuaternion(mesh.quaternion).add(mesh.position);
-    register({mesh,center,q:mesh.quaternion.clone(),size,color:new T.Color(0xa2b7bd),kind:'panel'});
+    register({mesh,center,q:mesh.quaternion.clone(),size,color:new T.Color(0xa2b7bd),kind:'panel',tag:mesh.userData.assembly});
+  }
+  const sample=new V();
+  function surface(x,z) {
+    let h=0;
+    for(const p of grid.get(Math.floor(x/16)*4096+Math.floor(z/16))??[]) {
+      if(p.kind!=='base'||p.bounds.max.y<=h) continue;
+      sample.set(x,p.center.y,z).sub(p.center).applyQuaternion(p.inv);
+      if(Math.abs(sample.x)<=p.size.x*.5&&Math.abs(sample.z)<=p.size.z*.5)h=p.bounds.max.y;
+    }
+    return h;
   }
 
   function distance(p,point) {
@@ -96,18 +128,25 @@ export async function fracture(campus,damage) {
     const dir=b.clone().sub(a);
     let d=dir.length(),target=null;
     dir.normalize();
-    if(dir.y<0&&a.y>.75) {
-      const t=(.75-a.y)/dir.y;
+    if(terrain) {
+      const t=terrain.trace(a,dir,d);
+      if(t<d){target=terrain;d=t;}
+    } else if(dir.y<0&&a.y>floorY) {
+      const t=(floorY-a.y)/dir.y;
       if(t<d){target=floor;d=t;}
     }
     const local=new T.Ray(), unit=new T.Box3(), hit=new V();
     for(const p of query(new T.Box3().setFromPoints([a,b]))) {
-      if(camera&&p.kind==='leaf') continue;
+      if((camera&&p.kind==='leaf')||(terrain&&p.kind==='base')) continue;
       local.origin.copy(a).sub(p.center).applyQuaternion(p.inv);
       local.direction.copy(dir).applyQuaternion(p.inv);
       unit.max.copy(p.size).multiplyScalar(.5);unit.min.copy(unit.max).negate();
       const t=unit.containsPoint(local.origin)?0:local.intersectBox(unit,hit)?hit.distanceTo(local.origin):Infinity;
       if(t<d){target=p;d=t;}
+    }
+    if(!camera&&damage.traffic?.trace) {
+      const t=damage.traffic.trace(a,dir,d);
+      if(t<d){target=damage.traffic;d=t;}
     }
     if(!camera&&bodies.length) {
       const hit=world.castRay(new R.Ray(a,dir),d,true,R.QueryFilterFlags.ONLY_DYNAMIC);
@@ -117,6 +156,7 @@ export async function fracture(campus,damage) {
   }
 
   function detach(p) {
+    if(p.tag)assemblies.get(p.tag.frame??p.tag).delete(p);
     cells(p.bounds,key=>grid.get(key).delete(p));
     if(fixed.has(p)){world.removeCollider(fixed.get(p),true);fixed.delete(p);}
     if(p.mesh===remnants) {
@@ -133,8 +173,8 @@ export async function fracture(campus,damage) {
   }
   function retain(piece) {
     // Keep the original mesh and instance id intact for reset, including grazing hits.
-    const {center,q,size,color,kind}=piece;
-    const p={center,q,size,color,kind};
+    const {center,q,size,color,kind,tag}=piece;
+    const p={center,q,size,color,kind,tag};
     if(!slots.length&&remnants.count>=remnants.instanceMatrix.count) {
       // Grow only when needed. Never discard parts of a large intact wall.
       for(const attr of [remnants.instanceMatrix,remnants.instanceColor]) {
@@ -150,10 +190,9 @@ export async function fracture(campus,damage) {
     remnants.instanceMatrix.needsUpdate=remnants.instanceColor.needsUpdate=true;
     register(p);
   }
-  function localColliders(center,radius) {
-    box.setFromCenterAndSize(center,temp.setScalar(radius*2));
-    for(const p of query(box)) {
-      if(fixed.has(p)||p.kind==='leaf'||p.kind==='panel') continue;
+  function localColliders(area) {
+    for(const p of query(area)) {
+      if(fixed.has(p)||p.kind==='leaf'||p.kind==='panel'||(terrain&&p.kind==='base')) continue;
       const {x,y,z}=p.center, h=p.size.clone().multiplyScalar(.5);
       const desc=R.ColliderDesc.cuboid(h.x,h.y,h.z).setTranslation(x,y,z).setRotation(p.q);
       fixed.set(p,world.createCollider(desc));
@@ -168,17 +207,26 @@ export async function fracture(campus,damage) {
     body.applyImpulse(v.multiplyScalar(gain*body.mass()),true);
     body.setAngvel(new V().randomDirection().multiplyScalar(Math.min(gain,10)),true);
   }
-  function spawn(p,point,radius,chip=false) {
-    if(bodies.length>=limit) world.removeRigidBody(bodies.shift().body);
+  function spawn(p,point,radius,chip=false,structural=false) {
+    if(bodies.length>=limit) {
+      let index=bodies.findIndex(b=>!b.structural||b.body.isSleeping());
+      if(index<0)index=0;
+      world.removeRigidBody(bodies.splice(index,1)[0].body);
+    }
     const size=p.size.clone().multiplyScalar(chip ? .98 : .83).max(new V(.11,.11,.11));
     const {x,y,z}=p.center;
-    const desc=R.RigidBodyDesc.dynamic().setTranslation(x,Math.max(.77,y),z)
+    const minHeight=(terrain?.height(x,z)??floorY)+(chip?size.x*.48:.12);
+    const desc=R.RigidBodyDesc.dynamic().setTranslation(x,Math.max(minHeight,y),z)
       .setRotation(p.q).setAngularDamping(.75).setLinearDamping(.21).setCcdEnabled(true);
+    if(p.velocity)desc.setLinvel(p.velocity.x,p.velocity.y,p.velocity.z);
+    if(chip)desc.setSoftCcdPrediction(.45);
     const body=world.createRigidBody(desc);
     const h=size.clone().multiplyScalar(.48);
     const masonry=!chip&&p.kind==='box'&&Math.min(size.x,size.y,size.z)>.42;
     let shape;
-    if(masonry) {
+    if(p.kind==='wheel') {
+      shape=R.ColliderDesc.cylinder(h.z,h.x).setRotation(new Q().setFromAxisAngle(new V(1,0,0),Math.PI/2));
+    } else if(masonry) {
       const vertices=stone.attributes.position.array.map((n,i)=>n*size[axes[i%3]]);
       shape=R.ColliderDesc.convexHull(vertices);
     } else shape=chip?R.ColliderDesc.ball(h.x):R.ColliderDesc.cuboid(h.x,h.y,h.z);
@@ -186,7 +234,7 @@ export async function fracture(campus,damage) {
     world.createCollider(shape.setDensity(density)
       .setFriction(.77).setRestitution(chip ? .32 : .15),body);
     impulse(body,point,radius);
-    bodies.push({body,size,mesh:chip?chips:masonry?rubble:bars,color:p.color.clone().multiplyScalar(.55+Math.random()*.44)});
+    bodies.push({body,size,structural,mesh:chip?chips:masonry?rubble:p.kind==='wheel'?tyres:bars,color:p.color.clone().multiplyScalar(.55+Math.random()*.44)});
   }
 
   // Adaptive cuts preserve the untouched volume of long walls, even after repeated hits.
@@ -212,7 +260,7 @@ export async function fracture(campus,damage) {
   // Flood support from ground and undamaged neighbours through touching pieces.
   function support(center,radius) {
     const region=new T.Box3().setFromCenterAndSize(center,new V().setScalar(radius*2+12));
-    const candidates=Array.from(query(region)).filter(p=>p.kind!=='leaf');
+    const candidates=Array.from(query(region)).filter(p=>p.kind!=='leaf'&&!p.tag);
     const queue=[],loose=new Set();
     for(const p of candidates) {
       if(p.bounds.min.y<1.68||(!region.containsBox(p.bounds)&&p.kind!=='pole')) queue.push(p);
@@ -230,9 +278,66 @@ export async function fracture(campus,damage) {
       detach(p);spawn(p,center,radius);
     }
   }
+  // Evaluate the entire span, even when a long lintel leaves the blast neighbourhood.
+  function checkFrame(key,falling) {
+    const parts=assemblies.get(key), anchored=new Set();
+    const touches=(a,b,gap=.045)=>box.copy(a.bounds).expandByScalar(gap).intersectsBox(b.bounds);
+    function flood(queue,accept) {
+      for(const p of queue)anchored.add(p);
+      while(queue.length) {
+        const a=queue.pop();
+        for(const b of parts)if(!anchored.has(b)&&accept(b)&&touches(a,b)) {
+          anchored.add(b);queue.push(b);
+        }
+      }
+    }
+    // A pier must have a continuous path to its own footing, independent of the roof.
+    const feet=new Set([...parts].filter(p=>p.tag.pier&&p.bounds.min.y<=1.1&&
+      (terrain?.cutHeight(p.center.x,p.center.z)??1)>=p.bounds.min.y-.5));
+    flood([...feet],p=>p.tag.pier);
+    // A narrow skin on the back of a hollowed column cannot carry its original load.
+    const capacity=new Map();
+    for(const pier of new Set([...anchored].map(p=>p.tag))) {
+      const column=[...anchored].filter(p=>p.tag===pier);
+      let area=column.reduce((a,p)=>a+(feet.has(p)?p.size.x*p.size.z:0),0);
+      for(const p of column){
+        const y=p.bounds.max.y-.001;
+        let section=0;
+        for(const q of column)if(q.bounds.min.y<=y&&q.bounds.max.y>y)section+=q.size.x*q.size.z;
+        area=Math.min(area,section);
+      }
+      if(area<pier.area*.32)for(const p of column)anchored.delete(p);
+      else capacity.set(pier,area);
+    }
+    const beams=[...parts].filter(p=>!p.tag.pier&&!p.tag.trim);
+    const bearings=[...anchored].filter(p=>beams.some(b=>touches(p,b)));
+    // Heavy spans tip if all remaining bearings are on the same side of their centre.
+    const span=spans.get(key);
+    if(!span)return;
+    const center=(span.left+span.right)/2;
+    const area=[...new Set(bearings.map(p=>p.tag))].reduce((a,pier)=>a+capacity.get(pier),0);
+    if(area>=span.area*.24&&bearings.some(p=>p.center.x<center)&&bearings.some(p=>p.center.x>center)) {
+      flood(bearings,p=>!p.tag.trim&&!p.tag.pier);
+    }
+    for(const p of parts) {
+      if(anchored.has(p))continue;
+      if(p.tag.trim&&[...anchored].some(a=>touches(a,p,.24)))continue;
+      detach(p);
+      // Break long spans into manageable sections so they can rotate and land separately.
+      const axis=p.size.x>p.size.z?'x':'z', n=Math.ceil(p.size[axis]/13);
+      for(let i=0;i<n;i++) {
+        const size=p.size.clone(),offset=new V();
+        size[axis]/=n;offset[axis]=(i-(n-1)/2)*size[axis];
+        falling.push({...p,size,center:p.center.clone().add(offset.applyQuaternion(p.q))});
+      }
+    }
+  }
   let accumulator=0,age=0;
   function blast(point,power) {
     const radius=[3.4,6.2,9.6][power], broken=[],kept=[];
+    const frames=new Set(),cars=new Set(),falling=[],wreck=[];
+    const crater=terrain?.dig(point,radius);
+    damage.traffic?.breakCars?.(point,radius,wreck);
     age=0;
     for(const {body} of bodies) impulse(body,point,radius);
     const region=new T.Box3().setFromCenterAndSize(point,new V().setScalar(radius*2.8));
@@ -241,6 +346,8 @@ export async function fracture(campus,damage) {
       const thin=Math.min(p.size.x,p.size.y,p.size.z)<.7;
       const r=radius*(p.kind==='glass'||p.kind==='leaf'?1.32:p.kind==='steel' ? .92 : thin?1.11:.81);
       if(distance(p,point)>r) continue;
+      if(p.tag?.car){cars.add(p.tag);continue;}
+      if(p.tag?.frame)frames.add(p.tag.frame);
       detach(p);
       if(p.kind==='panel') {
         broken.push({...p,size:p.size.clone().min(new V(2,2,2))});
@@ -248,20 +355,44 @@ export async function fracture(campus,damage) {
         for(let i=0;i<5;i++) broken.push({...p,size:new V(.46,.34,.56),center:p.center.clone().add(new V().randomDirection())});
       } else split(p,point,r,broken,kept);
     }
+    for(const car of cars)for(const p of assemblies.get(car)){
+      detach(p);
+      wreck.push({...p,kind:p.kind==='glass'?'glass':'steel'});
+    }
     kept.forEach(retain);
+    for(const key of frames)checkFrame(key,falling);
     support(point,radius);
-    localColliders(point,22);
+    localColliders(new T.Box3().setFromCenterAndSize(point,temp.setScalar(44)));
+    if(falling.length) {
+      const area=new T.Box3().setFromPoints(falling.map(p=>p.center)).expandByScalar(10);
+      localColliders(area);
+    }
     // Bound solver work in dense facades and avoid coincident dynamic colliders.
     const occupied=new Set(), stride=Math.max(1,Math.ceil(broken.length/118));
     for(let i=0;i<broken.length;i+=stride) {
       const p=broken[i], id=p.center.clone().multiplyScalar(1.4).round().toArray().join();
       if(!occupied.has(id)){spawn(p,point,radius);occupied.add(id);}
     }
+    if(crater) {
+      // Eject pavement slabs from across the footprint, leaving the centre free for falling debris.
+      for(let i=0;i<7+power*4;i++) {
+        const a=i*2.39996,d=radius*(.19+Math.random()*.31);
+        const x=point.x+Math.cos(a)*d,z=point.z+Math.sin(a)*d;
+        if(terrain.cutHeight(x,z)==null)continue;
+        const center=new V(x,surface(x,z)+.15,z);
+        const size=new V(.57+Math.random()*.85,.24+Math.random()*.24,.45+Math.random()*.7);
+        const q=new Q().setFromAxisAngle(new V(0,1,0),a);
+        const color=new T.Color(i%2?0x776551:0x99968d);
+        spawn({center,size,q,color,kind:'box'},point,radius);
+      }
+    }
     for(let i=0;i<18+power*9;i++) {
       const size=new V().setScalar(.13+Math.random()*.43);
       const center=point.clone().add(new V().randomDirection().multiplyScalar(.7+Math.random()*1.6));
-      spawn({center,size,q:new Q().random(),color:new T.Color(0xb3aca0)},point,radius,true);
+      spawn({center,size,q:new Q().random(),color:new T.Color(crater?0x96765b:0xb3aca0)},point,radius,true);
     }
+    for(const p of wreck)spawn(p,point,radius);
+    for(const p of falling)spawn(p,point,radius,false,!p.tag.trim);
     damage.blocks=blocks;
     return radius;
   }
@@ -269,7 +400,10 @@ export async function fracture(campus,damage) {
     if(!bodies.length||age>12) return false;
     age+=dt;
     accumulator=Math.min(accumulator+dt,.1);
-    while(accumulator>=step){world.step();accumulator-=step;}
+    while(accumulator>=step){
+      if(terrain)for(const {body} of bodies)if(!body.isSleeping())terrain.cover(body.translation());
+      world.step();accumulator-=step;
+    }
     for(const m of moving) m.count=0;
     const orientation=new Q();
     for(const {body,size,mesh:m,color} of bodies) {
@@ -281,6 +415,9 @@ export async function fracture(campus,damage) {
     return true;
   }
   function reset() {
+    terrain?.reset();
+    damage.traffic?.reset?.();
+    for(const parts of assemblies.values())for(const p of parts)if(p.mesh===remnants)parts.delete(p);
     for(const p of changed) {
       if(p.original){p.mesh.setMatrixAt(p.i,p.original);p.mesh.instanceMatrix.needsUpdate=true;}
       else p.mesh.visible=true;

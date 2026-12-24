@@ -1,0 +1,145 @@
+import * as THREE from 'three';
+
+export function createCampusModel(scene,centerX,centerZ) {
+  const campus = new THREE.Group();
+  campus.position.set(-centerX, 0, -centerZ);
+  scene.add(campus);
+  // 累积所有实例的包围盒，相机取景据此自动适配，模型改动后不必手调视野常数。
+  const instanceBounds = new THREE.Box3();
+  const scratch = new THREE.Box3();
+  const unitBoxes = new Map();
+  // 每种几何体的局部包围盒（盒子是 1×1×1，树冠是半径 1 的球，圆柱半径 1 高 1，各不相同）。
+  function unitBox(geometry) {
+    let box = unitBoxes.get(geometry);
+    if (!box) {
+      if (!geometry.boundingBox) geometry.computeBoundingBox();
+      box = geometry.boundingBox;
+      unitBoxes.set(geometry, box);
+    }
+    return box;
+  }
+  const cubes = new THREE.BoxGeometry();
+  const steel = new THREE.BoxGeometry();
+  const crown = new THREE.IcosahedronGeometry(1, 1);
+  const cypress = new THREE.ConeGeometry(1, 1, 7);
+  const windows=new THREE.BoxGeometry();
+  const bulbs=new THREE.BoxGeometry();
+  const pools=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2);
+  const round = new THREE.CylinderGeometry(1, 1, 1, 16);
+  const foliage=[0x55965c,0x79af54,0x4e986c,0x9fc85f,0x69ad65,0x478a59];
+  const batches = new Map();
+  const dummy = new THREE.Object3D();
+  const solids=[];
+  const damage={batches:[],blocks:null};
+  let assembly=null;
+  let seed = 3524;
+  function random() {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
+  function put(geometry, color, left, level, depth, width, height, length, angle = 0, slope = 0) {
+    if((geometry===cubes||geometry===steel||geometry===round)&&level-height/2<2.7&&level+height/2>3.05&&Math.max(width,length)>1.5) {
+      solids.push([left,depth,width/2+.68,length/2+.68,Math.cos(angle),Math.sin(angle),true]);
+    }
+    if (!batches.has(geometry)) batches.set(geometry, []);
+    dummy.position.set(left, level, depth);
+    dummy.scale.set(width, height, length);
+    dummy.rotation.set(0, angle, slope,'YXZ');
+    dummy.updateMatrix();
+    batches.get(geometry).push([dummy.matrix.clone(), new THREE.Color(color),assembly]);
+    instanceBounds.union(scratch.copy(unitBox(geometry)).applyMatrix4(dummy.matrix));
+  }
+  function box(left, depth, base, width, length, height, color, angle = 0) {
+    put(cubes, color, left, base + height / 2, depth, width, height, length, angle);
+  }
+  function line(start, end, width, base, height, color) {
+    const deltaX = end[0]-start[0], deltaZ = end[1]-start[1];
+    box(start[0]+deltaX/2, start[1]+deltaZ/2, base, Math.hypot(deltaX,deltaZ), width, height, color, -Math.atan2(deltaZ,deltaX));
+  }
+  function shape(points, base, height, color, bevel = 0) {
+    const outline = new THREE.Shape(points.map(([left, depth]) => new THREE.Vector2(left,-depth)));
+    // three 0.175 的 ExtrudeGeometry 在 bevelEnabled=false 时不会生成上下盖面（bevelSegments 被置 0，内部循环直接跳过），
+    // 所以这里始终开启 bevel；无倒角的调用给一个极小值，避免水面这类平面几何整块消失。
+    const geometry = bevel>0
+      ? new THREE.ExtrudeGeometry(outline, {depth:height, bevelEnabled:true, bevelThickness:bevel, bevelSize:bevel, bevelSegments:3})
+      : new THREE.ExtrudeGeometry(outline, {depth:height, bevelEnabled:true, bevelThickness:.001, bevelSize:.001, bevelSegments:1});
+    geometry.rotateX(-Math.PI/2);
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({color}));
+    mesh.position.y = base;
+    mesh.receiveShadow = true;
+    campus.add(mesh);
+  }
+  // 校内构件先登记碰撞和取景范围，随后添加只参与显示的街区。
+  function finish(baseOutline,traffic,heightAt,addContext) {
+    damage.traffic=traffic;
+    const bounds=instanceBounds.clone();
+    for(const [left,depth] of baseOutline) bounds.expandByPoint(scratch.min.set(left,0,depth));
+    bounds.translate(campus.position);
+    campus.userData.bounds=bounds;
+    // 远景不参与破碎，动态车流单独按实时位置检测。
+    const counts=new Map(Array.from(batches,([geometry,items])=>[geometry,items.length]));
+    damage.panels=campus.children.filter(o=>o.isMesh&&!o.isInstancedMesh&&
+      (o.userData.damagePanel||(['PlaneGeometry','BoxGeometry'].includes(o.geometry.type)&&(o.position.y>2||o.userData.fabric))));
+    const solidCount=solids.length;
+    addContext();
+    solids.length=solidCount;
+    const lights=[];
+    const falloff=document.createElement('canvas');
+    falloff.width=falloff.height=64;
+    const brush=falloff.getContext('2d');
+    const radial=brush.createRadialGradient(32,32,0,32,32,32);
+    radial.addColorStop(0,'#fff');
+    radial.addColorStop(.5,'#ffffff60');
+    radial.addColorStop(1,'#ffffff00');
+    brush.fillStyle=radial;
+    brush.fillRect(0,0,64,64);
+    const groundLight=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(falloff),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});
+    for(const [geometry,items] of batches) {
+      const material=geometry===pools?groundLight:new THREE.MeshStandardMaterial({roughness:.94,flatShading:geometry===crown||geometry===cypress});
+      if(geometry===windows||geometry===bulbs) {
+        material.emissive.set(geometry===windows?0xffba69:0xffecad);
+        lights.push([material,geometry===windows?.82:2.6]);
+      }
+      const mesh=new THREE.InstancedMesh(geometry,material,items.length);
+      items.forEach(([matrix,color],index)=>{mesh.setMatrixAt(index,matrix);mesh.setColorAt(index,color);});
+      mesh.castShadow=mesh.receiveShadow=geometry!==pools;
+      if(counts.has(geometry)&&geometry!==pools) {
+        const kind=geometry===round?'pole':geometry===steel?'steel':geometry===windows?'glass':
+          geometry===crown||geometry===cypress?'leaf':geometry===bulbs?'lamp':'box';
+        const tags=new Map();
+        items.forEach((item,i)=>{if(item[2])tags.set(i,item[2]);});
+        damage.batches.push({mesh,kind,count:counts.get(geometry),tags});
+      }
+      campus.add(mesh);
+    }
+    function setNight(amount) {
+      traffic.setNight(amount);
+      for(const [material,power] of lights) material.emissiveIntensity=power*amount;
+      groundLight.opacity=amount*.53;
+      groundLight.visible=amount>0;
+    }
+    function walkSurface(left,depth) {
+      let inside=false;
+      for(let index=0;index<baseOutline.length;index++) {
+        const [start,near]=baseOutline[index], [end,far]=baseOutline[(index+1)%baseOutline.length];
+        if((near>depth)!==(far>depth)&&left<start+(end-start)*(depth-near)/(far-near)) inside=!inside;
+      }
+      if(!inside) return null;
+      if(damage.blocks?.(left,depth)) return null;
+      for(const [center,row,halfWidth,halfDepth,cosine,sine,replaceable] of solids) {
+        if(replaceable&&damage.blocks) continue;
+        const across=left-center,along=depth-row;
+        if(Math.abs(across*cosine-along*sine)<halfWidth&&Math.abs(across*sine+along*cosine)<halfDepth) return null;
+      }
+      return heightAt(left,depth);
+    }
+    function ground(x,z) {
+      const h=walkSurface(x,z);
+      return h===null||h>1.65?h:damage.terrain?.cutHeight(x,z)??h;
+    }
+    return {bounds,setNight,ground,traffic,campus,damage};
+  }
+  return {campus,damage,solids,random,put,box,line,shape,cubes,steel,windows,bulbs,pools,round,crown,cypress,foliage,finish,
+    set assembly(value){assembly=value;}
+  };
+}

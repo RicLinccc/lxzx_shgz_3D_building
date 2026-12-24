@@ -5,7 +5,7 @@ import earthUrl from './earth.jpg';
 const {smootherstep:smooth,lerp}=MathUtils;
 const destination={latitude:27.50202,longitude:120.41961,textureX:.505,textureY:.493};
 
-export function createIntro(reduce) {
+export function createIntro(reduce,onEnter) {
   const scene=document.getElementById('intro');
   const canvas=document.getElementById('introScene');
   const brush=canvas.getContext('2d');
@@ -14,9 +14,22 @@ export function createIntro(reduce) {
   const stars=Array.from({length:650},(_,index)=>({
     left:(index*.618034)%1,top:(index*.414214)%1,size:.3+Math.pow((index*.71689)%1,5)*1.1
   }));
-  let start=null,loaded=false,rendered=false,clouds;
-  scene.querySelector('.coordinates').textContent=`${destination.latitude}° N   /   ${destination.longitude}° E`;
-
+  let start=null,entering=false,clouds;
+  const choices=scene.querySelectorAll('[data-school]');
+  let school='lingxi';
+  function select(value) {
+    if(entering) return;
+    school=value;
+    const shuren=school==='shuren';
+    for(const choice of choices) choice.setAttribute('aria-pressed',choice.dataset.school===school);
+    scene.querySelector('strong').textContent=shuren?'树人中学':'灵溪中学';
+    scene.querySelector('small').textContent=shuren?'SHUREN HIGH SCHOOL':'LINGXI HIGH SCHOOL';
+    scene.querySelector('span').textContent=shuren?'浙江苍南':'三禾高中';
+    scene.querySelector('.coordinates').textContent=shuren?'≈ 27.50° N   /   120.42° E':
+      `${destination.latitude}° N   /   ${destination.longitude}° E`;
+  }
+  for(const choice of choices) choice.onclick=()=>select(choice.dataset.school);
+  select(new URLSearchParams(location.search).get('school')==='shuren'?'shuren':'lingxi');
   function drawSpace(width,height,progress) {
     const stacked=width<=height*1.15;
     const zoom=smooth(progress,0,.72);
@@ -81,25 +94,40 @@ export function createIntro(reduce) {
     }
     brush.globalAlpha=1;
   }
-  function ready() {
-    if(!rendered||!loaded||!button.disabled||start!==null) return;
+  function resize() {if(start===null) draw(0);}
+  addEventListener('resize',resize);
+  earth.onload=earth.onerror=()=>{
+    draw(0);
     scene.classList.add('ready');
     button.disabled=false;
-  }
-  earth.onload=earth.onerror=()=>{loaded=true;draw(0);ready();};
+  };
   earth.src=earthUrl;
   draw(0);
   function enter() {
-    if(button.disabled) return;
+    if(button.disabled||entering) return;
+    entering=true;
     button.disabled=true;
-    start=performance.now();
-    scene.classList.add('launching');
+    for(const choice of choices) choice.disabled=true;
+    scene.classList.remove('ready');
+    onEnter(school);
   }
   button.onclick=enter;
+  function keyboard(event) {
+    if(!['Escape','Space','Enter'].includes(event.code))return;
+    if(event.target instanceof Element&&event.target.matches('[data-school]')&&
+      (event.code==='Space'||event.target.dataset.school!==school))return;
+    event.preventDefault();
+    enter();
+  }
+  addEventListener('keydown',keyboard);
   return {
-    enter,
-    campusReady(){rendered=true;clouds=cloudTexture();ready();},
-    resize(){if(start===null) draw(0);},
+    campusReady(){
+      removeEventListener('keydown',keyboard);
+      removeEventListener('resize',resize);
+      clouds=cloudTexture();
+      start=performance.now();
+      scene.classList.add('launching');
+    },
     tick(time) {
       if(start===null) return 0;
       const progress=reduce.matches?1:MathUtils.clamp((time-start)/5600,0,1);

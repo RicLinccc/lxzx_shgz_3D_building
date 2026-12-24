@@ -5,7 +5,7 @@ import { effects } from './blast.js';
 
 const V=T.Vector3, id=k=>document.getElementById(k);
 // Positions in the original campus map, indexed like the overview bookmarks.
-const spawns=[
+const lingxiSpawns=[
   [474,524,0,.23],[704,335,0,.28],[204,380,Math.PI/2,.21],
   [474,398,-Math.PI/2,.04],[907,248,Math.PI/2,.046],[474,524,0,.21],
   [728,451,0,.23],[812,379,0,.035],[969,302,-Math.PI/2,.1],
@@ -14,11 +14,12 @@ const spawns=[
   [912,304,Math.PI/2,.012],[676,415,Math.PI/2,0],[464,398,Math.PI/2,.12],
   [250,450,0,.17],[475,382,-Math.PI/2,0],[536,330,-.64,.12]
 ];
-export async function createGame(campus,damage,ground) {
+export async function createGame(campus,damage,ground,spawns=lingxiSpawns) {
   const physics=await fracture(campus,damage);
   const player=toddler(),fx=effects(campus);
   campus.add(player.root);
   const local=new V(),forward=new V(),right=new V();
+  let boom=1,previousView='';
   const shots=[],spares=[fx.rocket];
   let power=1,kick=0,delay=0,active=false,shake=0,firstPerson=false;
   const controls=[...document.querySelectorAll('#power button')];
@@ -28,13 +29,15 @@ export async function createGame(campus,damage,ground) {
   }
   controls.forEach((el,i)=>el.onclick=()=>select(i));
   function home(index) {
+    previousView='';
     const [x,z,yaw,pitch]=spawns[index]??spawns[0];
     for(let r=0;r<=25;r++) for(let i=0;i<16;i++){
       const left=x+r*Math.cos(i*Math.PI/8),depth=z+r*Math.sin(i*Math.PI/8);
       const h=ground(left,depth);
       if(h!==null) return {left,depth,base:h,heading:yaw,pitch};
     }
-    return {left:474,depth:534,base:.51,heading:0,pitch:.21};
+    const [left,depth,heading]=spawns[0];
+    return {left,depth,base:ground(left,depth)??.8,heading,pitch:.21};
   }
   function view(camera,x,h,z,yaw,pitch,dt,speed,state) {
     firstPerson=state.first;
@@ -56,10 +59,16 @@ export async function createGame(campus,damage,ground) {
       local.copy(anchor).addScaledVector(right,1.99*width).addScaledVector(forward,-distance);
       local.y=Math.max(h+.44,local.y-state.altitude*.35);
     }
+    const viewMode=state.first?'first':state.inspect?'inspect':'shoulder';
     if(!state.first){
       const obstruction=physics.trace(anchor,local,true);
-      if(obstruction) local.copy(obstruction).lerp(anchor,.14);
+      const available=obstruction?Math.max(0,anchor.distanceTo(obstruction)-.16)/anchor.distanceTo(local):1;
+      // Pull in immediately to stay in front of a wall, ease out after clearing its edge.
+      if(available<boom||viewMode!==previousView)boom=available;
+      else boom=T.MathUtils.damp(boom,available,10,dt);
+      local.lerp(anchor,1-boom);
     }
+    previousView=viewMode;
     player.root.visible=active&&!state.first&&local.distanceTo(anchor)>1.16;
     camera.position.copy(local).add(campus.position);
     if(state.inspect)camera.lookAt(anchor.add(campus.position));

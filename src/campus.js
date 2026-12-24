@@ -1,3 +1,4 @@
+import { createCampusModel } from './campusModel.js';
 import * as THREE from 'three';
 import { createTraffic } from './traffic.js';
 import { addSurroundings } from './surroundings.js';
@@ -85,75 +86,10 @@ function addSports(campus) {
 }
 
 export function buildCampus(scene) {
-  const campus = new THREE.Group();
-  campus.position.set(-564, 0, -290);
-  scene.add(campus);
-  // 累积所有实例的包围盒，相机取景据此自动适配，模型改动后不必手调视野常数。
-  const instanceBounds = new THREE.Box3();
-  const scratch = new THREE.Box3();
-  const unitBoxes = new Map();
-  // 每种几何体的局部包围盒（盒子是 1×1×1，树冠是半径 1 的球，圆柱半径 1 高 1，各不相同）。
-  function unitBox(geometry) {
-    let box = unitBoxes.get(geometry);
-    if (!box) {
-      if (!geometry.boundingBox) geometry.computeBoundingBox();
-      box = geometry.boundingBox;
-      unitBoxes.set(geometry, box);
-    }
-    return box;
-  }
-  const cubes = new THREE.BoxGeometry();
-  const steel = new THREE.BoxGeometry();
-  const crown = new THREE.IcosahedronGeometry(1, 1);
-  const cypress = new THREE.ConeGeometry(1, 1, 7);
-  const windows=new THREE.BoxGeometry();
-  const bulbs=new THREE.BoxGeometry();
-  const pools=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2);
-  const round = new THREE.CylinderGeometry(1, 1, 1, 16);
-  const foliage=[0x55965c,0x79af54,0x4e986c,0x9fc85f,0x69ad65,0x478a59];
-  const batches = new Map();
+  const model=createCampusModel(scene,564,290);
+  const {campus,damage,solids,random,put,box,line,shape,cubes,steel,windows,bulbs,pools,round,crown,cypress,foliage}=model;
   // 河道多边形在文件后半段才生成；前半段的楼基绿化先按「不在水面」处理。
   let riverEdges = null;
-  const dummy = new THREE.Object3D();
-  const solids=[];
-  const damage={batches:[],blocks:null};
-  let seed = 3524;
-  function random() {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return seed / 4294967296;
-  }
-  function put(geometry, color, left, level, depth, width, height, length, angle = 0, slope = 0) {
-    if((geometry===cubes||geometry===steel||geometry===round)&&level-height/2<2.7&&level+height/2>3.05&&Math.max(width,length)>1.5) {
-      solids.push([left,depth,width/2+.68,length/2+.68,Math.cos(angle),Math.sin(angle),true]);
-    }
-    if (!batches.has(geometry)) batches.set(geometry, []);
-    dummy.position.set(left, level, depth);
-    dummy.scale.set(width, height, length);
-    dummy.rotation.set(0, angle, slope,'YXZ');
-    dummy.updateMatrix();
-    batches.get(geometry).push([dummy.matrix.clone(), new THREE.Color(color)]);
-    instanceBounds.union(scratch.copy(unitBox(geometry)).applyMatrix4(dummy.matrix));
-  }
-  function box(left, depth, base, width, length, height, color, angle = 0) {
-    put(cubes, color, left, base + height / 2, depth, width, height, length, angle);
-  }
-  function line(start, end, width, base, height, color) {
-    const deltaX = end[0]-start[0], deltaZ = end[1]-start[1];
-    box(start[0]+deltaX/2, start[1]+deltaZ/2, base, Math.hypot(deltaX,deltaZ), width, height, color, -Math.atan2(deltaZ,deltaX));
-  }
-  function shape(points, base, height, color, bevel = 0) {
-    const outline = new THREE.Shape(points.map(([left, depth]) => new THREE.Vector2(left,-depth)));
-    // three 0.175 的 ExtrudeGeometry 在 bevelEnabled=false 时不会生成上下盖面（bevelSegments 被置 0，内部循环直接跳过），
-    // 所以这里始终开启 bevel；无倒角的调用给一个极小值，避免水面这类平面几何整块消失。
-    const geometry = bevel>0
-      ? new THREE.ExtrudeGeometry(outline, {depth:height, bevelEnabled:true, bevelThickness:bevel, bevelSize:bevel, bevelSegments:3})
-      : new THREE.ExtrudeGeometry(outline, {depth:height, bevelEnabled:true, bevelThickness:.001, bevelSize:.001, bevelSegments:1});
-    geometry.rotateX(-Math.PI/2);
-    const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({color}));
-    mesh.position.y = base;
-    mesh.receiveShadow = true;
-    campus.add(mesh);
-  }
   const boundary = [[40,435],[93,169],[149,165],[165,67],[259,62],[411,97],[548,143],[830,149],[1002,140],[1070,152],[1112,443],[1068,469],[854,491],[157,490],[76,471]];
   const baseOutline=[...boundary.slice(0,9),[1049,135],[1017,8],[1057,1],[1191,497],[1196,540],[1150,540],[1143,523],[574,523],[540,546],[405,546],[374,523],[160,523],[110,516],[62,492],[22,467],[12,464],[12,426]];
   const waterLevel=-5, storeyHeight=7.45;
@@ -256,9 +192,11 @@ export function buildCampus(scene) {
     box(left+7,470.9,.66,14,.22,.05,white);
     if(![110,124,166,194,250,278,306,390].includes(left)) continue;
     const paint=carColors[left%5];
+    model.assembly={car:true};
     box(left+7,468,.71,9.5,4.3,1.6,paint);
     box(left+7,468,2.31,6.3,4.1,1.15,glass);
     box(left+7,468,3.46,5.6,3.9,.14,paint);
+    model.assembly=null;
   }
   canopyRun(221,463,251,463,4,5.4,4.4);
   box(596,465,0,132,50,.56,0xbebdb4);
@@ -276,9 +214,11 @@ export function buildCampus(scene) {
         tree(left,depth,3.3,true);
       } else if((slot*7+depth)%11<5) {
         const paint=carColors[(slot+depth)%carColors.length];
+        model.assembly={car:true};
         box(left,depth,.8,4.6,9.2,1.65,paint);
         box(left,depth,2.45,4.25,5.8,1.24,glass);
         box(left,depth,3.69,4.08,4.7,.16,paint);
+        model.assembly=null;
       }
     }
     box(depth===450?659.5:641.5,depth,.74,.22,13,.04,white);
@@ -974,15 +914,23 @@ export function buildCampus(scene) {
     for(const pane of [-3,0,3]) box(left+pane,477.85,1.2,.15,.14,5.6,white);
     box(left,477.85,5.5,10,.16,.17,white);
   }
+  // Structural tags survive subdivision. Cladding can hang on a pier but cannot support the roof.
+  const frame={frame:'gate'},pier={...frame,pier:true},trim={...frame,trim:true};
+  model.assembly=frame;
   box(474,476,10.9,69,8,4.4,0xf5efdf);
   box(474,476,15.3,70,9,.32,0x44505b);
   for(const side of [-1,1]) {
     const left=474+side*30;
+    model.assembly=pier;
     box(left,476,1,9,8,10,0xf5efdf);
+    model.assembly=trim;
     box(left,480.06,2.4,2,.2,7,glass);
     box(474+side*25.4,476,1,.44,8,10,0x495361);
+    model.assembly=pier;
     box(474+side*17,476,1,1.95,6.8,10,cream);
+    model.assembly=trim;
     box(474+side*17,479.5,1.2,1.92,.16,9.7,0xa12b2d);
+    model.assembly=frame;
     for(const offset of [10,29]) {
       box(474+side*offset,476,15.6,.67,6,3.7,0x303a40);
       beam([474+side*offset,15.7,479],[474+side*(offset-4),19.1,479],.38,0x303a40);
@@ -995,21 +943,25 @@ export function buildCampus(scene) {
     ink.fillText(side===1?'入':'出',64,105);ink.fillText('口',64,221);
     const map=new THREE.CanvasTexture(label);map.colorSpace=THREE.SRGBColorSpace;
     const panel=new THREE.Mesh(new THREE.PlaneGeometry(2.5,5),new THREE.MeshBasicMaterial({map}));
+    panel.userData.assembly=trim;
     panel.position.set(left,5.9,480.22);campus.add(panel);
   }
   box(474,476,19.12,77,13,.68,0x323e49);
   box(474,476,19.8,77.5,13.5,.2,0x72818b);
+  model.assembly=null;
   box(474,474,1.2,22,1.5,5.3,0xede9db);
   box(474,474,6.5,23,2,.45,0x454f55);
   box(474,475,1.2,14,.7,4.5,0x35434a);
   box(474,475.45,1.2,11,.25,3.6,0xeae7db);
   for(const offset of [-10,-8,-6,-4,-2,0,2,4,6,8,10]) put(crown,offset%4?0x568041:0x709848,474+offset,2.1,477,1.65,1.28,1.48);
+  model.assembly=trim;
   for(const left of [452,464,484,496]) {
     put(bulbs,white,left,10.86,477,3.5,.22,1.2);
     put(pools,0xffda94,left,1.36,479,16,1,22);
   }
   // 深色钢雨棚：格构棚架向门前广场出挑（不做成整板，避免从上方挡住门头）
   for(let offset=-37;offset<=37;offset+=2) put(steel,0x222d34,474+offset,19.01,476,.24,.32,12.8);
+  model.assembly=null;
   const sign=document.createElement('canvas');
   sign.width=1024;
   sign.height=174;
@@ -1028,13 +980,17 @@ export function buildCampus(scene) {
   const plaque=new THREE.Mesh(new THREE.PlaneGeometry(25,4.22),new THREE.MeshBasicMaterial({map:signMap}));
   // 匾额落在门头板前表面（z=480）之外
   plaque.position.set(474,13.1,480.15);
+  plaque.userData.assembly=trim;
   campus.add(plaque);
   // 西门（西南角小门）：开在西南围墙缺口处，面向弯道
   const westAngle=-Math.PI/4;
+  model.assembly={frame:'west',pier:true};
   put(round,0xf2f0ea,50.5,3.1,445.5,.7,6.2,.7);
   put(round,0xf2f0ea,65.5,3.1,460.5,.7,6.2,.7);
+  model.assembly={frame:'west'};
   box(58,453,5.2,19,3.4,2.2,0xf5f3ee,westAngle);
   box(58,453,7.4,19.6,3.8,.4,0x7d8994,westAngle);
+  model.assembly=null;
   box(58,453,0.3,16,9,.35,asphalt,westAngle);
   const westSign=document.createElement('canvas');
   westSign.width=256;
@@ -1052,12 +1008,17 @@ export function buildCampus(scene) {
   const westPlaque=new THREE.Mesh(new THREE.PlaneGeometry(6.4,2),new THREE.MeshBasicMaterial({map:westMap}));
   westPlaque.rotation.y=westAngle;
   westPlaque.position.set(58-1.24,6.3,453+1.24);
+  westPlaque.userData.assembly={frame:'west',trim:true};
   campus.add(westPlaque);
   // 北墙小门（x=811 北侧通道入口；视频左上角）
+  model.assembly={frame:'north',pier:true};
   put(round,0xf2f0ea,802.8,3.0,148,.7,6.0,.7);
   put(round,0xf2f0ea,819.2,3.0,148,.7,6.0,.7);
+  model.assembly={frame:'north'};
   box(811,148,5.9,18,1.8,.8,0xf5f3ee);
+  model.assembly={frame:'north',trim:true};
   box(811,148,4.6,12.5,.4,.7,0xc9403a);
+  model.assembly=null;
   box(806.9,148,0.3,7.4,.3,3.4,0x4f6058);
   box(815.1,148,0.3,7.4,.3,3.4,0x4f6058);
 
@@ -1492,61 +1453,7 @@ export function buildCampus(scene) {
       put(pools,0xffc471,left,1.38,depth+5,22,1,22);
     }
   }
-  const bounds=instanceBounds.clone();
-  for(const [left,depth] of baseOutline) bounds.expandByPoint(scratch.min.set(left,0,depth));
-  bounds.translate(campus.position);
-  campus.userData.bounds=bounds;
-  // 只索引原场景构件，远景和动态车流不参与破碎。
-  const counts=new Map(Array.from(batches,([geometry,items])=>[geometry,items.length]));
-  damage.panels=campus.children.filter(o=>o.isMesh&&!o.isInstancedMesh&&
-    ['PlaneGeometry','BoxGeometry'].includes(o.geometry.type)&&(o.position.y>2||o.userData.fabric));
-  addSurroundings(campus,{street,eastRoad,random,grove,line,put,boundary});
-  const lights=[];
-  const falloff=document.createElement('canvas');
-  falloff.width=falloff.height=64;
-  const brush=falloff.getContext('2d');
-  const radial=brush.createRadialGradient(32,32,0,32,32,32);
-  radial.addColorStop(0,'#fff');
-  radial.addColorStop(.5,'#ffffff60');
-  radial.addColorStop(1,'#ffffff00');
-  brush.fillStyle=radial;
-  brush.fillRect(0,0,64,64);
-  const groundLight=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(falloff),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});
-  for(const [geometry,items] of batches) {
-    const material=geometry===pools?groundLight:new THREE.MeshStandardMaterial({roughness:.94,flatShading:geometry===crown||geometry===cypress});
-    if(geometry===windows||geometry===bulbs) {
-      material.emissive.set(geometry===windows?0xffba69:0xffecad);
-      lights.push([material,geometry===windows?.82:2.6]);
-    }
-    const mesh=new THREE.InstancedMesh(geometry,material,items.length);
-    items.forEach(([matrix,color],index)=>{mesh.setMatrixAt(index,matrix);mesh.setColorAt(index,color);});
-    mesh.castShadow=mesh.receiveShadow=geometry!==pools;
-    if(counts.has(geometry)&&geometry!==pools) {
-      const kind=geometry===round?'pole':geometry===steel?'steel':geometry===windows?'glass':
-        geometry===crown||geometry===cypress?'leaf':geometry===bulbs?'lamp':'box';
-      damage.batches.push({mesh,kind,count:counts.get(geometry)});
-    }
-    campus.add(mesh);
-  }
-  function setNight(amount) {
-    traffic.setNight(amount);
-    for(const [material,power] of lights) material.emissiveIntensity=power*amount;
-    groundLight.opacity=amount*.53;
-    groundLight.visible=amount>0;
-  }
-  function ground(left,depth) {
-    let inside=false;
-    for(let index=0;index<baseOutline.length;index++) {
-      const [start,near]=baseOutline[index], [end,far]=baseOutline[(index+1)%baseOutline.length];
-      if((near>depth)!==(far>depth)&&left<start+(end-start)*(depth-near)/(far-near)) inside=!inside;
-    }
-    if(!inside) return null;
-    if(damage.blocks?.(left,depth)) return null;
-    for(const [center,row,halfWidth,halfDepth,cosine,sine,replaceable] of solids) {
-      if(replaceable&&damage.blocks) continue;
-      const across=left-center,along=depth-row;
-      if(Math.abs(across*cosine-along*sine)<halfWidth&&Math.abs(across*sine+along*cosine)<halfDepth) return null;
-    }
+  function heightAt(left,depth) {
     if(Math.abs(left-460)<9.95&&depth>=311&&depth<=entranceSteps[0]) {
       return .78+.29*entranceSteps.filter(edge=>depth<=edge).length;
     }
@@ -1572,5 +1479,8 @@ export function buildCampus(scene) {
       (Math.abs(left-812)<50&&Math.abs(depth-406)<56)) return 1.26;
     return depth>515?.51:.78;
   }
-  return {bounds,setNight,ground,traffic,campus,damage};
+  damage.land=(x,z)=>!onRiver(x,z,0);
+  return model.finish(baseOutline,traffic,heightAt,()=>{
+    addSurroundings(campus,{street,eastRoad,random,grove,line,put,boundary});
+  });
 }

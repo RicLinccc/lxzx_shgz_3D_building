@@ -1,16 +1,21 @@
 import * as THREE from 'three';
 
-export function createTraffic(campus,street,eastRoad) {
+export function createTraffic(campus,street,eastRoad,westRoad) {
   const paint=[0xe7e9e4,0x567795,0xb45041,0x344457,0xe2dac7,0x6c8487];
   const cars=[];
   function lane(path,offset,speed,starts) {
     const length=path.getLength();
-    for(const start of starts) cars.push({path,length,offset,speed,start});
+    for(const start of starts) cars.push({path,length,offset,speed,start,
+      inverse:new THREE.Matrix4(),velocity:new THREE.Vector3(),destroyed:false});
   }
   lane(street,5.2,18,[49,211,369,465,628,839,1045]);
   lane(street,-5.2,-21,[122,288,549,684,918,1124]);
   lane(eastRoad,3.2,13,[12,220,369]);
   lane(eastRoad,-3.2,-16,[136,292,427]);
+  if(westRoad) {
+    lane(westRoad,4,12,[45,272,421]);
+    lane(westRoad,-4,-14,[142,365,493]);
+  }
   const body=new THREE.MeshStandardMaterial({roughness:.52});
   const lamps=new THREE.MeshBasicMaterial();
   const shade=new THREE.MeshBasicMaterial({color:0x131921,transparent:true,opacity:.38,depthWrite:false});
@@ -48,18 +53,69 @@ export function createTraffic(campus,street,eastRoad) {
   batch(new THREE.BoxGeometry(),lamps,lights);
   batch(new THREE.PlaneGeometry().rotateX(-Math.PI/2),shade,[[0,.15,0,8.25,.1,3.56,0xffffff]]);
   const pose=new THREE.Matrix4(),world=new THREE.Matrix4();
+  let time=0,terrain=null;
+  const tilt=new THREE.Matrix4();
   function update(seconds) {
-    cars.forEach(({path,length,offset,speed,start},index)=>{
+    time=seconds;
+    cars.forEach(({path,length,offset,speed,start,destroyed,inverse,velocity},index)=>{
+      if(destroyed)return;
       const fraction=THREE.MathUtils.euclideanModulo(start+speed*seconds,length)/length;
       const point=path.getPointAt(fraction),direction=path.getTangentAt(fraction);
+      const x=point.x-direction.z*offset,z=point.z+direction.x*offset;
       pose.makeRotationY(-Math.atan2(direction.z,direction.x)+(speed<0?Math.PI:0));
-      pose.setPosition(point.x-direction.z*offset,.78,point.z+direction.x*offset);
+      const axle=side=>terrain?.cutHeight(x+side*direction.x,z+side*direction.z)??.78;
+      const front=axle(Math.sign(speed)*2.61),back=axle(-Math.sign(speed)*2.61);
+      if(front!==back)pose.multiply(tilt.makeRotationZ(Math.atan2(front-back,5.22)));
+      pose.setPosition(x,(front+back)/2,z);
+      inverse.copy(pose).invert();
+      velocity.copy(direction).multiplyScalar(speed);
       for(const {mesh,transforms} of groups) transforms.forEach((matrix,part)=>{
         mesh.setMatrixAt(index*transforms.length+part,world.multiplyMatrices(pose,matrix));
       });
     });
     for(const {mesh} of groups) mesh.instanceMatrix.needsUpdate=true;
   }
+  const hulls=[
+    new THREE.Box3(new THREE.Vector3(-4.1,.18,-1.76),new THREE.Vector3(4.1,1.75,1.76)),
+    new THREE.Box3(new THREE.Vector3(-2.9,1.75,-1.56),new THREE.Vector3(2.1,2.85,1.56))
+  ];
+  const ray=new THREE.Ray(),hit=new THREE.Vector3(),hidden=new THREE.Matrix4().makeScale(0,0,0);
+  function trace(origin,direction,max) {
+    for(const car of cars) if(!car.destroyed) {
+      ray.set(origin,direction).applyMatrix4(car.inverse);
+      for(const hull of hulls) {
+        if(hull.containsPoint(ray.origin))return 0;
+        if(ray.intersectBox(hull,hit))max=Math.min(max,hit.distanceTo(ray.origin));
+      }
+    }
+    return max;
+  }
+  function breakCars(point,radius,parts) {
+    cars.forEach((car,index)=>{
+      if(car.destroyed)return;
+      hit.copy(point).applyMatrix4(car.inverse);
+      if(hulls.every(h=>h.distanceToPoint(hit)>radius*.78))return;
+      car.destroyed=true;
+      groups.forEach(({mesh,transforms},group)=>{
+        transforms.forEach((_,part)=>{
+          const i=index*transforms.length+part;
+          // Drop the shell, glazing and four tyres. Omit hubcaps, trim and projected shadows.
+          if((group===0&&part<=5)||(group===1&&part%2===0)) {
+            const center=new THREE.Vector3(),size=new THREE.Vector3(),q=new THREE.Quaternion(),color=new THREE.Color();
+            mesh.getMatrixAt(i,world);world.decompose(center,q,size);mesh.getColorAt(i,color);
+            parts.push({center,size,q,color,kind:group===1?'wheel':[2,4,5].includes(part)?'glass':'steel',velocity:car.velocity});
+          }
+          mesh.setMatrixAt(i,hidden);
+        });
+        mesh.instanceMatrix.needsUpdate=true;
+      });
+    });
+  }
+  function reset() {
+    for(const car of cars)car.destroyed=false;
+    update(time);
+  }
   update(0);
-  return {update,setNight(amount){lamps.color.setScalar(.7+amount*2);}};
+  return {update,trace,breakCars,reset,setTerrain(value){terrain=value;},
+    setNight(amount){lamps.color.setScalar(.7+amount*2);}};
 }
