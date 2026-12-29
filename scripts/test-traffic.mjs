@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import {createTraffic} from '../src/traffic.js';
+import {fracture} from '../src/fracture.js';
+
+const v=(x,z)=>new T.Vector3(x,0,z);
+const campus=new T.Group();
+const road=new T.LineCurve3(v(0,0),v(1400,0));
+const vertical=new T.LineCurve3(v(800,-45),v(800,622));
+const traffic=createTraffic(campus,road,vertical);
+const matrix=new T.Matrix4();
+function body(t,person){
+  traffic.update(t,person);
+  campus.children[0].getMatrixAt(0,matrix);
+  return matrix.elements[12];
+}
+const crossing={x:75,z:5.2};
+assert.equal(body(0),49);
+const cruise=body(.6,crossing);
+assert.ok(Math.abs(cruise-59.8)<.01);
+const brake=body(1,crossing);
+assert.ok(brake>cruise&&brake-cruise<7);
+assert.ok(matrix.elements[1]<0,'front dips under braking');
+const stopped=body(2,crossing);
+assert.ok(stopped>brake&&stopped<crossing.x-5);
+assert.ok(Math.abs(body(3,crossing)-stopped)<.01,'stays stopped');
+const moving=body(3.4);
+assert.ok(moving>stopped&&moving<stopped+1,'accelerates after yielding');
+assert.ok(matrix.elements[1]>0,'front lifts on acceleration');
+const later=body(3.8);
+assert.ok(later-moving>moving-stopped);
+const sim=await fracture(campus,{batches:[],panels:[],traffic});
+const point=new T.Vector3(later,1.92,5.2);
+const a=sim.actions;
+a.grab(point,v(1,0));
+assert.ok(a.held.group);
+const vehicle=a.held,initial=vehicle.body.linvel().x;
+assert.ok(initial>4&&initial<7,'lift inherits current speed');
+sim.tick(1/60,new T.Vector3(later,12,5.2));
+const airborne=vehicle.body.linvel();
+assert.ok(airborne.x>0&&airborne.x<initial&&airborne.y>0);
+a.drop();
+assert.ok(Math.abs(vehicle.body.linvel().x-airborne.x)<.001,'release keeps momentum');
+sim.reset();
+const parts=[];
+traffic.breakCars(point,1,parts);
+assert.ok(parts.length&&parts.every(p=>Math.abs(p.velocity.x-initial)<.001));
+sim.dispose();
+console.log('Traffic braking, acceleration, chassis pitch, moving pickup and momentum transfer passed.');
+

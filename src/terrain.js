@@ -3,8 +3,10 @@ import R from '@dimforge/rapier3d-compat';
 
 // Sample the same half-unit lattice for the crater mesh, projectile tests and Rapier.
 const span=16, n=32, scale=n/span, width=2560, height=1280;
-const tileKey=(x,z)=>x*4096+z;
-export function createTerrain(campus,world,land,surface) {
+// Walking can extend beyond the excavation texture, including negative streets.
+const tileKey=(x,z)=>x*4096+z+2048;
+const inMask=(x,z)=>x>=0&&x<width/scale&&z>=0&&z<height/scale;
+export function createTerrain(campus,world,land,surface,water) {
   const tiles=new Map(), cuts=new Map();
   const mask=new T.DataTexture(new Uint8Array(width*height),width,height,T.RedFormat);
   mask.magFilter=mask.minFilter=T.LinearFilter;
@@ -32,7 +34,7 @@ export function createTerrain(campus,world,land,surface) {
   const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking});
   depth.onBeforeCompile=clip;
   for(const m of campus.children) {
-    if(!m.isMesh||m.position.y>1.66)continue;
+    if(!m.isMesh||m===water?.mesh||m.position.y>1.66)continue;
     if(m.isInstancedMesh&&m.geometry.type!=='BoxGeometry'&&m.geometry.type!=='PlaneGeometry')continue;
     if(m.isInstancedMesh&&!m.castShadow&&!m.material.transparent)continue;
     m.material.onBeforeCompile=clip;
@@ -40,7 +42,7 @@ export function createTerrain(campus,world,land,surface) {
     if(m.castShadow)m.customDepthMaterial=depth;
   }
   function cutHeight(x,z) {
-    if(!cuts.size)return null;
+    if(!cuts.size||!inMask(x,z))return null;
     const u=x*scale,v=z*scale,i=Math.floor(u),j=Math.floor(v),k=i+j*width;
     const fx=u-i,fz=v-j;
     if(!cuts.has(k)&&!cuts.has(k+1)&&!cuts.has(k+width)&&!cuts.has(k+width+1))return null;
@@ -60,7 +62,7 @@ export function createTerrain(campus,world,land,surface) {
     let changed=false;
     for(let i=0;i<=n;i++)for(let j=0;j<=n;j++){
       const x=x0+i/scale,z=z0+j/scale;
-      const k=(x+z*width)*scale,h=cuts.get(k),base=surface(x,z);
+      const k=(x+z*width)*scale,h=inMask(x,z)?cuts.get(k):undefined,base=surface(x,z);
       const a=i*(n+1)+j;
       heights[a]=h??base;
       marked[a]=h!==undefined;
@@ -98,8 +100,10 @@ export function createTerrain(campus,world,land,surface) {
   }
   function dig(point,power) {
     const {x,y,z}=point;
-    if(x<8||z<8||x>width/scale-8||z>height/scale-8||!land(x,z))return false;
-    const gap=Math.max(0,y-elevation(x,z));
+    if(x<8||z<8||x>width/scale-8||z>height/scale-8)return false;
+    const wet=water?.contains(x,z);
+    if(!wet&&!land(x,z))return false;
+    const gap=Math.max(0,y-(wet?water.level:elevation(x,z)));
     if(gap>power*.68)return false;
     const r=Math.max(1.65,power*.69*(1-.58*gap/power));
     const depth=Math.min(3.3,r*.51);
@@ -114,9 +118,10 @@ export function createTerrain(campus,world,land,surface) {
         const bowl=depth*Math.max(0,1-(Math.max(0,t)/.94)**1.75);
         const lip=Math.max(0,1-Math.abs(t-.96)*6)*(.19+noise*.11);
         const old=cuts.get(k);
-        const level=Math.max(-4.2,Math.min(old??Infinity,Math.min(old??top,top)-bowl+lip+noise*.07));
+        const level=Math.max(Math.min(-4.2,top-4.2),Math.min(old??Infinity,Math.min(old??top,top)-bowl+lip+noise*.07));
         cuts.set(k,level);
-        mask.image.data[k]=255;
+        // Submerged cuts must not clip a surviving bridge above them.
+        mask.image.data[k]=water?.contains(a,b)?0:255;
       }
     mask.needsUpdate=true;
     for(let i=Math.floor((x-extent)/span);i<=Math.floor((x+extent)/span);i++)
@@ -126,7 +131,10 @@ export function createTerrain(campus,world,land,surface) {
   }
   function trace(origin,dir,max) {
     if(origin.y>1.9&&dir.y>=0)return max;
-    const below=t=>origin.y+dir.y*t<=elevation(origin.x+dir.x*t,origin.z+dir.z*t);
+    const below=t=>{
+      const x=origin.x+dir.x*t,z=origin.z+dir.z*t;
+      return origin.y+dir.y*t<=(water?.contains(x,z)?water.level:elevation(x,z));
+    };
     const start=origin.y>1.9?(1.9-origin.y)/dir.y:0;
     for(let t=start;t<=max;t=Math.min(max,t+.3)){
       if(origin.y+dir.y*t>1.91)break;
@@ -153,7 +161,10 @@ export function createTerrain(campus,world,land,surface) {
         dirty.add(tileKey(Math.floor(a/span),Math.floor(b/span)));
     }
     if(dirty.size)mask.needsUpdate=true;
-    for(const key of dirty)build(Math.floor(key/4096),key%4096,tiles.get(key));
+    for(const key of dirty){
+      const tx=Math.floor(key/4096);
+      build(tx,key-tx*4096-2048,tiles.get(key));
+    }
   }
   function reset() {
     for(const {mesh,collider} of tiles.values()){

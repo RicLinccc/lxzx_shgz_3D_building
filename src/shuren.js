@@ -331,13 +331,16 @@ function eastGarden(model,green) {
     [540,292],[539,300],[533,306],[522,312],[510,313],[502,307],[495,302],[485,300],[481,295]];
   const curve=new T.CatmullRomCurve3(shore.map(([x,z])=>new T.Vector3(x,0,z)),true);
   const outline=curve.getPoints(64).map(v=>[v.x,v.z]);
-  shape(outline,.88,.2,0x489c9b);
+  const mesh=shape(outline,.88,.2,0x489c9b);
+  model.assembly={shore:true};
   for(let i=0;i<64;i++)line(outline[i],outline[i+1],1.36,.86,.65,0x8c8c7b);
+  model.assembly={plant:true};
   for(let i=0;i<12;i++) {
     const x=526+5*Math.sin(i*2.3),z=300+5*Math.cos(i*.78);
     put(round,0x72ac55,x,1.13,z,.81,.09,.71);
     if(i%3===0)put(crown,0xf4a5a4,x,1.39,z,.38,.39,.38);
   }
+  model.assembly=null;
   for(const x of [473,549]) {
     green.tree(x,275,7);green.bench(x,281);green.lamp(x,311);
   }
@@ -352,7 +355,7 @@ function eastGarden(model,green) {
     box(x,z,1.28,11,8,.14,grass);
     for(let i=0;i<6;i++)put(crown,i%2?0x679351:0x8aaf58,x+4*Math.cos(i),1.73,z+2.5*Math.sin(i),2.1,1.14,1.8);
   }
-  return (x,z)=>{
+  function land(x,z){
     if(x<478||x>544||z<279||z>316)return true;
     let inside=false;
     for(let i=0;i<64;i++){
@@ -360,7 +363,10 @@ function eastGarden(model,green) {
       if((b>z)!==(d>z)&&x<a+(c-a)*(z-b)/(d-b))inside=!inside;
     }
     return !inside;
-  };
+  }
+  model.damage.water={mesh,level:1.08,contains:(x,z)=>!land(x,z)};
+  model.damage.lowerSurface=(x,z)=>land(x,z)?undefined:-1.02;
+  return land;
 }
 
 // 从北街到校门前的南街，路缘、标线与车辆沿同一条中心线。
@@ -393,9 +399,10 @@ function westStreet(model,green) {
   }
 }
 
+const groundHalf=4500;
 function streets(model,green) {
   const {box,line,random}=model;
-  box(350,280,-2,9000,9000,2.705,0xc0c2af);
+  box(350,280,-2,2*groundHalf,2*groundHalf,2.705,0xc0c2af);
   function avenue(a,b,width) {
     line(a,b,width+6,.71,.035,0xd6d3c8);
     line(a,b,width,.745,.02,0x8a9294);
@@ -454,7 +461,7 @@ export function buildShuren(scene) {
   const model=createCampusModel(scene,352,280);
   const {campus,box,line,shape,damage,random}=model;
   const green=landscaping(model);
-  // 地表下方的承托板提供连续碰撞高度，外缘由红线限制。
+  // 红线只定义围墙和校园取景，街区与校园共用连续地面。
   box(354,277,.08,516,487,.62,paving);
   shape(boundary,.71,.07,paving);
   for(let i=0;i<boundary.length;i++) {
@@ -529,14 +536,17 @@ export function buildShuren(scene) {
   const traffic=createTraffic(campus,street,eastRoad,westRoute);
 
   function heightAt(x,z) {
-    if(!land(x,z))return null;
+    if(!land(x,z))return .22;
     if(Math.abs(x-292)<8&&z>=407.4&&z<=410.7)return floor+.21*Math.ceil((410.71-z)/1.3);
     if(x>=348&&x<=438&&z>=132&&z<=370)return .89;
     if((Math.abs(x-292)<29&&z>406&&z<472)||(x>242&&x<296&&z>287&&z<361))return .89;
     return .8;
   }
   damage.land=land;
-  const result=model.finish(boundary,traffic,heightAt,()=>streets(model,green));
+  damage.baseHeight=.705;
+  const walkOutline=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>
+    [350+u*(groundHalf-1),280+v*(groundHalf-1)]);
+  const result=model.finish(boundary,traffic,heightAt,()=>streets(model,green),walkOutline);
   // 红线的西北、东南角大幅内收，矩形外框会把两块校外街区也算进总览。
   const framing=boundary.flatMap(([x,z])=>[0,37].map(y=>new T.Vector3(x,y,z).add(campus.position)));
   return {...result,spawns,framing};

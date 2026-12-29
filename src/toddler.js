@@ -162,16 +162,19 @@ export function toddler() {
     swap=reduced.matches?0:1;
   }
   equip(0);
-  function pose(dt,speed,aim,kick,{first,inspect,altitude}) {
+  function pose(dt,speed,aim,kick,{first,inspect,altitude,lean}) {
     const air=altitude>0;
     if(!reduced.matches)t+=dt;
-    phase+=speed*dt*1.24;
+    const lastStep=Math.floor(phase/Math.PI);
+    phase+=Math.min(speed*1.24,15)*dt;
     const stride=air?0:Math.min(speed/7,1);
     feet.forEach((leg,i)=>leg.rotation.x=air?(i ? .45 : -.57):(i?1:-1)*Math.sin(phase)*stride*.54);
     const bob=.009*Math.sin(t*3)+.045*stride*Math.abs(Math.sin(phase));
     torso.position.y=bob;torso.position.z=kick*.068;
+    const side=reduced.matches?0:lean?.x??0,drive=reduced.matches?0:lean?.y??0;
+    torso.rotation.set(-drive*.091,0,-side*.105);
     figure.rotation.y=inspect?0:-.39+.04*Math.sin(t*1.8);
-    swap=Math.max(0,swap-dt*4.6);
+    swap=Math.max(0,swap-dt*8);
     const swing=slot===1?Math.sin(kick*Math.PI)*.96:0;
     holding.visible=!inspect;
     resting.visible=!holding.visible;
@@ -180,7 +183,10 @@ export function toddler() {
     gun.rotation.y=-.042;
     showHands=first;
     rig.position.set(.46+stride*Math.sin(phase)*.017,-.405+bob*.43-kick*.014-.38*swap,-.63+kick*.128);
+    rig.position.x-=side*.027;rig.position.z+=drive*.034;
     rig.rotation.set(.074+kick*.105+swing*.29,.164+swing*.52,-.08-swap*.42-swing*.51,'YXZ');
+    // A foot plants at each half cycle, including in first-person view.
+    return !air&&Math.floor(phase/Math.PI)!==lastStep;
   }
   function drawHands(renderer,camera) {
     if(!showHands)return;

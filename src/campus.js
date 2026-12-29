@@ -98,7 +98,8 @@ export function buildCampus(scene) {
     line(start,end,width+5,0,0.36,path);
     line(start,end,width,0.36,0.35,asphalt);
   }
-  road([98,332],[847,332],16);
+  road([98,332],[551,332],16);
+  road([599,332],[847,332],16);
   road([270,94],[270,173]);
   road([270,219],[270,330]);
   function dormBend(halfWidth) {
@@ -115,15 +116,23 @@ export function buildCampus(scene) {
   road([204,330],[204,448],10);
   road([390,221],[390,331],11);
   road([474,330],[474,487],26);
-  road([811,150],[811,345]);
+  road([811,150],[811,163]);
+  road([811,201],[811,345]);
   // 北侧通道跨河道小桥（x=811）：桥面与两侧栏杆（视频左上角）
-  box(811,182,0.2,14,38,0.5,path);
+  const north={frame:'north-bridge',axis:'z'};
+  model.assembly={...north,deck:true};
+  box(811,182,0,17,38,.36,path);
+  box(811,182,.36,12,38,.35,asphalt);
+  model.assembly={...north,pier:true};
+  for(const z of [165,199])box(811,z,waterLevel-.5,16,2.5,5.5,0x999992);
+  model.assembly={...north,trim:true};
   for(const side of [-1,1]) {
     const rx=811+side*8.7;
     line([rx,164],[rx,200],.2,2.3,.2,0xf1efe8);
     line([rx,164],[rx,200],.16,1.4,.16,0xe9e6dd);
     for(let z=164;z<=200;z+=6) put(round,0xe9e6dd,rx,1.15,z,.2,2.2,.2);
   }
+  model.assembly=null;
   function gymPath(start,end) {
     line(start,end,8.6,0,.58,0xaba294);
     line(start,end,7.4,.58,.2,0xe6dbc5);
@@ -136,10 +145,14 @@ export function buildCampus(scene) {
   road([240,265],[270,265],7);
   road([195,387],[213,387],7);
   road([390,218],[390,222],11);
-  road([601,196],[811,196],6);
+  road([601,196],[802.5,196],6);
   road([119,207],[98,334],9);
   road([536,213],[536,331],7);
-  for(let left=110;left<810;left+=16) box(left,332,0.72,8,0.9,0.1,0xfff8db);
+  for(let left=110;left<810;left+=16){
+    if(left>550&&left<600)model.assembly={frame:'outlet-bridge',trim:true};
+    box(left,332,0.72,8,0.9,0.1,0xfff8db);
+    model.assembly=null;
+  }
   box(473,397,0.77,99,101,0.38,path);
   // 校门内广场：石砖铺装（用户指正：灰白石砖地块 + 对称树阵，不是旗杆广场）
   const stone=document.createElement('canvas');
@@ -819,8 +832,10 @@ export function buildCampus(scene) {
   const galleryBase=1.56;
   for(let floor=0;floor<3;floor++) {
     const level=galleryBase+floor*storeyHeight;
+    if(!floor)model.assembly={frame:'gallery-deck',deck:true};
     box(560.5,297,level-.85,89,10.6,.76,white);
     box(560.5,297,level-.09,89,10,.09,0xd7cdbc);
+    model.assembly=null;
     for(const row of [292.25,301.75]) {
       for(const [start,end] of floor?[[516,605]]:[[544,592]]) {
         box((start+end)/2,row,level,end-start,.6,.92,cream);
@@ -829,7 +844,11 @@ export function buildCampus(scene) {
       if(floor===2) continue;
       for(const left of [521,530,543,555,567,579,591,602]) {
         box(left,row,level,1.15,1.05,storeyHeight-.84,white);
-        if(!floor) box(left,row,waterLevel-.5,1.5,1.5,level-waterLevel-.34,0x98988f);
+        if(!floor){
+          model.assembly={frame:'gallery-deck',pier:true};
+          box(left,row,waterLevel-.5,1.5,1.5,level-waterLevel-.34,0x98988f);
+          model.assembly=null;
+        }
       }
     }
   }
@@ -1055,7 +1074,7 @@ export function buildCampus(scene) {
   const field=new THREE.Mesh(groundGeometry,new THREE.MeshStandardMaterial({color:0x8cb575}));
   field.receiveShadow=true;
   campus.add(field);
-  shape(bank,waterLevel-.5,.5,0x2d8291);
+  const waterMesh=shape(bank,waterLevel-.5,.5,0x2d8291);
   shape([[522.5,348],...arc(terraceRadius,-terraceSpan,0)],0,1.16,path);
   shape([...arc(terraceRadius,0,terraceSpan),[522.5,416]],0,1.16,path);
   for(let step=0;step<=stepCount;step++) {
@@ -1071,14 +1090,15 @@ export function buildCampus(scene) {
     }
   }
   const waterside=arc(railRadius+.4);
+  model.assembly={shore:true};
   for(let index=0;index<waterside.length-1;index+=2) {
     const start=waterside[index],end=waterside[index+2];
     line(start,end,.55,landingHeight,.5,0x999e99);
     railing(...start,...end,landingHeight+.5);
   }
+  model.assembly=null;
   // 池北岸观景平台与方亭（视频里水边的红砖平台 + 小亭）
   box(568,355,waterLevel-.2,14,12,1.45,0xa95243);
-  damage.lowerSurface=(x,z)=>Math.abs(x-568)<7&&Math.abs(z-355)<6?landingHeight:undefined;
   model.assembly={frame:'pavilion',pier:true};
   for(const [dx,dz] of [[-2.6,-2.6],[2.6,-2.6],[-2.6,2.6],[2.6,2.6]]) put(round,0x8a5a44,568+dx,landingHeight+1.25,355+dz,.22,2.5,.22);
   model.assembly={frame:'pavilion'};
@@ -1092,6 +1112,16 @@ export function buildCampus(scene) {
   shape(islandPoints,.5,.25,0x8bbd6e,.02);
   const edges=bank.map((point,index)=>[point,bank[(index+1)%bank.length]]);
   riverEdges=edges;
+  // Keep water queries inexpensive even when a whole span falls in at once.
+  const rows=new Map();
+  for(const e of edges){
+    const a=Math.floor(e[0][1]),b=Math.floor(e[1][1]);
+    for(let k=Math.min(a,b);k<=Math.max(a,b);k++){
+      if(!rows.has(k))rows.set(k,[]);
+      rows.get(k).push(e);
+    }
+  }
+  model.assembly={shore:true};
   for(const [start,end] of edges.slice(0,shoreSegments)) {
     const depth=(start[1]+end[1])/2;
     const underDeck=Math.abs(depth-332)<10.5||Math.abs(depth-297)<5.5||
@@ -1101,13 +1131,32 @@ export function buildCampus(scene) {
     line(start,end,1.55,.15,.44,0xbab6a6);
     if(depth>343) railing(...start,...end,.59);
   }
+  model.assembly=null;
   function crossings(depth) {
     const hits=[];
-    for(const [[left,near],[right,far]] of edges) {
+    for(const [[left,near],[right,far]] of rows.get(Math.floor(depth))??[]) {
       if((near>depth)!==(far>depth)) hits.push(left+(depth-near)*(right-left)/(far-near));
     }
     return hits.sort((first,second)=>first-second);
   }
+  function riverSurface(x,z){
+    if(!rows.has(Math.floor(z)))return;
+    let inside=false;
+    for(const [[a,b],[c,d]] of rows.get(Math.floor(z))){
+      if((b>z)!==(d>z)&&x<a+(z-b)*(c-a)/(d-b))inside=!inside;
+    }
+    if(!inside)return;
+    if(Math.abs(x-568)<7&&Math.abs(z-355)<6)return landingHeight;
+    if(((x-630)/27)**2+((z-378)/11)**2<1)return .75;
+    const terrace=terracePosition(x,z);
+    if(terrace)return stepHeight(Math.min(stepCount,Math.floor((terraceRadius-terrace.radius)/tread)));
+    return waterLevel;
+  }
+  damage.water={mesh:waterMesh,level:waterLevel,contains:(x,z)=>riverSurface(x,z)===waterLevel};
+  damage.lowerSurface=(x,z)=>{
+    const h=riverSurface(x,z);
+    return h===waterLevel?h-2.6:h;
+  };
   function onRiver(left,depth,margin) {
     if(!riverEdges) return false;
     for(const row of [depth-margin,depth,depth+margin]) {
@@ -1120,6 +1169,7 @@ export function buildCampus(scene) {
   }
   const leaves=[0x33875b,0x439f64,0x6bab57,0x8ebe58,0x579b49,0x78b957];
   const pads=new THREE.CylinderGeometry(1,1,1,10,1,false,0,5.93);
+  model.assembly={plant:true};
   for(let depth=159;depth<493;depth+=2.65) {
     const hits=crossings(depth);
     for(let index=0;index<hits.length;index+=2) {
@@ -1142,30 +1192,42 @@ export function buildCampus(scene) {
       }
     }
   }
+  model.assembly=null;
   function bridge(left,depth,span,width,vertical=false) {
     function slab(offset,across,base,length,thickness,height,color) {
       if(vertical) box(left+across,depth+offset,base,thickness,length,height,color);
       else box(left+offset,depth+across,base,length,thickness,height,color);
     }
+    const frame={frame:'west-bridge',axis:'z'};
+    model.assembly={...frame,deck:true};
     slab(0,0,1.48,span,width+5,.86,path);
     slab(0,0,2.34,span,width,.14,asphalt);
     const posts=Math.ceil(span/5);
     for(const side of [-1,1]) {
+      model.assembly={...frame,trim:true};
       const edge=side*(width/2+1.7);
       slab(0,edge,4.9,span,.8,.6,white);
       slab(0,edge,3.5,span,.4,.4,white);
       for(let post=0;post<=posts;post++) slab(span*(post/posts-.5),edge,2.34,.85,.85,3.5,white);
+      model.assembly={...frame,pier:true};
       slab(side*(span/2-1.6),0,0,3.2,width+5,1.49,0xb4b7ae);
     }
+    model.assembly=null;
   }
   bridge(270,196,46,12,true);
+  const outlet={frame:'outlet-bridge'};
+  model.assembly={...outlet,deck:true};
+  road([551,332],[599,332],16);
   // 主干道跨出水口处补小桥栏杆，不再让路面裸压在水面上
   for(const z of [322.2,341.8]) {
+    model.assembly={...outlet,trim:true};
     line([551,z],[599,z],.22,2.25,.22,0xe9e6dd);
     line([551,z],[599,z],.16,1.35,.16,0xe9e6dd);
     for(let left=551;left<=599;left+=4) put(round,0xe6e3da,left,1.15,z,.18,2.2,.18);
+    model.assembly={...outlet,pier:true};
     for(const left of [563,583]) box(left,z,waterLevel-.5,1.8,1.4,.5-waterLevel,0x999992);
   }
+  model.assembly=null;
 
   const street=curve([[16,445],[45,454],[82,482],[125,501],[165,505],[430,505],[614,504],[802,506],[945,504],[1186,505]]);
   const eastRoad=curve([[1037,7],[1074,145],[1118,303],[1172,505],[1179,536]]);
@@ -1461,21 +1523,21 @@ export function buildCampus(scene) {
     if(Math.abs(left-460)<9.95&&depth>=311&&depth<=entranceSteps[0]) {
       return .78+.29*entranceSteps.filter(edge=>depth<=edge).length;
     }
-    if(Math.abs(left-270)<6&&Math.abs(depth-196)<24) return 2.48;
-    if(Math.abs(left-811)<7&&Math.abs(depth-182)<21) return .7;
-    if(left>551&&left<599&&Math.abs(depth-332)<9) return .8;
-    if(left>551&&left<599&&Math.abs(depth-332)<10.5) return null;
+    if(!damage.deckAt){
+      if(Math.abs(left-270)<8.5&&Math.abs(depth-196)<=23)return 2.48;
+      if(Math.abs(left-811)<8.5&&Math.abs(depth-182)<=19)return .71;
+      if(left>=551&&left<=599&&Math.abs(depth-332)<10.5)return .71;
+    }
     if(left>=516&&left<=605&&Math.abs(depth-297)<5.3) {
-      if(left>=543&&left<=593&&Math.abs(depth-297)>3.8) return null;
-      return galleryBase;
+      if(!damage.deckAt)return galleryBase;
     }
     const terrace=terracePosition(left,depth);
     if(terrace) {
-      if(terrace.radius<railRadius+1.1||Math.abs(terrace.angle)>terraceSpan-.02) return null;
       return stepHeight(Math.min(stepCount,Math.floor((terraceRadius-terrace.radius)/tread)));
     }
     if(left>=517&&left<536&&depth>=348&&depth<=416&&!onRiver(left,depth,0)) return 1.16;
-    if(onRiver(left,depth,.7)) return null;
+    const surface=riverSurface(left,depth);
+    if(surface!==undefined)return surface===waterLevel?waterLevel-.86:surface;
     if(left>462&&left<486&&depth>488&&depth<496) return null;
     if(left>413&&left<430&&depth>386&&depth<408) return 1.19;
     if(left>430&&left<517&&depth>345&&depth<496) return 1.18;

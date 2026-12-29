@@ -8,7 +8,11 @@ const brush=new Proxy({}, {get:(o,k)=>o[k]??(()=>brush)});
 globalThis.document={createElement:()=>({getContext:()=>brush})};
 const v=(...args)=>new T.Vector3(...args);
 const {campus,damage,ground}=buildCampus(new T.Scene());
-const sim=await fracture(campus,damage),a=sim.actions,fx=toyEffects(campus,a);
+const sounds=[];
+const sim=await fracture(campus,damage,null,(name,point,level=1,pitch=1)=>{
+  assert.ok(Number.isFinite(point.x)&&level>0&&pitch>0);
+  sounds.push(name);
+}),a=sim.actions,fx=toyEffects(campus,a);
 function advance(n,target) {
   for(let i=0;i<n;i++){
     sim.tick(1/60,target);fx.tick(1/60);
@@ -31,12 +35,15 @@ const released=a.held;
 a.drop();
 assert.equal(a.held,null);
 assert.equal(released.body.gravityScale(),1);
+advance(60);
+assert.ok(sounds.includes('metal'),'vehicle contact');
 sim.reset();
 const bubble=a.bubble(car);
 advance(70);
 assert.ok(bubble.body.translation().y>5);
 advance(270);
 assert.equal(bubble.body.gravityScale(),1);
+assert.ok(sounds.includes('pop'));
 sim.reset();
 a.freeze(car);
 advance(15);assert.ok(a.bodies.some(b=>b.frozen>0));
@@ -46,6 +53,7 @@ const shell=a.iceTarget(eye,dir,null);
 assert.ok(shell.z>455&&shell.z<468);
 assert.equal(a.freeze(shell),'冰层破碎');advance(5);
 assert.equal(a.frost.length,0);
+assert.ok(sounds.includes('ice'));
 assert.ok(a.bodies.some(b=>b.icy));
 assert.ok(!a.bodies.some(b=>b.group));
 sim.reset();
@@ -60,6 +68,7 @@ assert.ok(ground(474,508)<original-1);
 a.rewind(floor);advance(60);
 assert.equal(ground(474,508),original);
 assert.ok(ground(446,508)<original-1);
+assert.ok(sounds.includes('crack')&&sounds.includes('restore'));
 sim.reset();
 const near=x=>sim.trace(v(x,4,482),v(x,4,471),true);
 const point=near(457);
@@ -80,4 +89,5 @@ for(const wind of [true,false]){
   sim.reset();
 }
 assert.equal(a.bodies.length,0);
+sim.dispose();
 console.log('Gravity, bubbles, frost, local repair, vortex and reset passed.');

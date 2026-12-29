@@ -3,11 +3,13 @@ import * as THREE from 'three';
 import { createMouseLook } from './look.js';
 
 const id=name=>document.getElementById(name);
-export function createWalk(canvas,ground,exit,render) {
+export function createWalk(canvas,ground,exit,render,sound) {
   const camera=new THREE.PerspectiveCamera(54,1,.08,1800);
   const stick=id('stick'),keys=new Set(),axis=new THREE.Vector2();
+  const velocity=new THREE.Vector2(),wish=new THREE.Vector2(),change=new THREE.Vector2();
+  const lean=new THREE.Vector2();
   let game,active=false,drag=null,pad=null,heading=0,pitch=.11;
-  let left=474,depth=534,base=.51,altitude=0,verticalSpeed=0;
+  let left=474,depth=534,base=.51,altitude=0,verticalSpeed=0,blockedMotion=false;
   let first=false,inspect=false,slot=0,blocked=!canvas.requestPointerLock,lastUnlock=-Infinity;
   const locked=()=>document.pointerLockElement===canvas;
   const mouse=createMouseLook();
@@ -18,7 +20,7 @@ export function createWalk(canvas,ground,exit,render) {
     camera.updateProjectionMatrix();
   }
   function position(dt=0,speed=0) {
-    game?.view(camera,left,base+altitude,depth,heading,pitch,dt,speed,{first,inspect,altitude});
+    game?.view(camera,left,base+altitude,depth,heading,pitch,dt,speed,{first,inspect,altitude,lean});
   }
   function resetPad() {
     pad=null;axis.set(0,0);
@@ -26,13 +28,14 @@ export function createWalk(canvas,ground,exit,render) {
   }
   function release() {
     game?.release();
+    velocity.set(0,0);lean.set(0,0);blockedMotion=false;
     keys.clear();drag=null;resetPad();inspect=false;
     mouse.reset(performance.now());
   }
   function home(index=0) {
     release();
     ({left,depth,base,heading,pitch}=game.home(index));
-    altitude=verticalSpeed=0;
+    altitude=verticalSpeed=0;blockedMotion=false;
     position();render();
   }
   function switchCamera() {
@@ -43,7 +46,9 @@ export function createWalk(canvas,ground,exit,render) {
     position();render();
   }
   function jump() {
-    if(active&&altitude===0&&verticalSpeed===0) verticalSpeed=9.3;
+    if(active&&altitude===0&&verticalSpeed===0){
+      verticalSpeed=9.3;sound?.play('jump');
+    }
   }
   function fire() {
     if(!active||inspect)return;
@@ -216,29 +221,63 @@ export function createWalk(canvas,ground,exit,render) {
     if(turn) heading-=turn*delta*1.68;
     const forward=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'))-axis.y;
     const right=keys.has('KeyD')-keys.has('KeyA')+axis.x;
-    const distance=(keys.has('ShiftLeft')||keys.has('ShiftRight')?22:9)*delta/Math.max(1,Math.hypot(forward,right));
-    const steps=Math.max(1,Math.ceil(distance/.48));
-    const across=(right*Math.cos(heading)-forward*Math.sin(heading))*distance/steps;
-    const along=(-forward*Math.cos(heading)-right*Math.sin(heading))*distance/steps;
+    const wet=ground.inWater?.(left,depth);
+    const speed=(keys.has('ShiftLeft')||keys.has('ShiftRight')?22:9)*(wet?.56:1);
+    const cos=Math.cos(heading),sin=Math.sin(heading);
+    // Keep momentum in world space. Looking around must not rotate the velocity.
+    wish.set(right*cos-forward*sin,-forward*cos-right*sin).clampLength(0,1).multiplyScalar(speed);
+    const airborne=altitude>0||verticalSpeed>0;
+    const driving=wish.lengthSq()>.001;
+    const acceleration=airborne?(driving?14:1.8):!driving?64:velocity.dot(wish)<0?92:70;
+    const steps=Math.max(1,Math.ceil(delta*60)),dt=delta/steps;
+    const vx=velocity.x,vz=velocity.y;
     const oldX=left,oldZ=depth;
+    let contact=false;
     for(let step=0;step<steps;step++) {
-      if(ground(left+across,depth)!==null) left+=across;
-      if(ground(left,depth+along)!==null) depth+=along;
+      change.subVectors(wish,velocity).clampLength(0,acceleration*dt);
+      const dx=(velocity.x+change.x*.5)*dt,dz=(velocity.y+change.y*.5)*dt;
+      velocity.add(change);
+      if(dx&&ground(left+dx,depth)===null){
+        contact=true;velocity.x=0;
+      }else left+=dx;
+      if(dz&&ground(left,depth+dz)===null){
+        contact=true;velocity.y=0;
+      }else depth+=dz;
     }
-    base=THREE.MathUtils.damp(base,ground(left,depth)??base,14,delta);
+    const moved=Math.hypot(left-oldX,depth-oldZ);
+    if(contact&&!blockedMotion&&Math.hypot(vx,vz)>3)sound?.play('bump',null,.48);
+    blockedMotion=contact;
+    const tilt=1/Math.max(.01,delta)/78;
+    const ax=(velocity.x-vx)*tilt,az=(velocity.y-vz)*tilt;
+    lean.lerp(change.set(ax*cos-az*sin,-ax*sin-az*cos).clampLength(0,1),1-Math.exp(-delta*12));
+    const surface=ground(left,depth)??base;
+    const inWater=ground.inWater?.(left,depth);
+    if(inWater&&base>surface){
+      // The bridge can give way even while standing still. Preserve world height
+      // and let gravity carry the player down to the wading level.
+      altitude+=base-surface;
+      base=surface;
+    }else if(surface-base>2&&base<0){
+      altitude=Math.max(0,base+altitude-surface);
+      base=surface;
+      if(!altitude)verticalSpeed=0;
+    }else if(base!==surface)base=THREE.MathUtils.damp(base,surface,14,delta);
     if(verticalSpeed||altitude) {
       const rise=verticalSpeed*delta-11*delta*delta;
       verticalSpeed-=22*delta;
       const hit=rise>0&&game.ceiling(left,base+altitude+2.08,depth,rise);
-      if(hit) verticalSpeed=0;
+      if(hit){verticalSpeed=0;sound?.play('bump',hit,.55);}
       else altitude=Math.max(0,altitude+rise);
-      if(!altitude&&verticalSpeed<0)verticalSpeed=0;
+      if(!altitude&&verticalSpeed<0){
+        if(!inWater)sound?.play('land',null,Math.min(1,-verticalSpeed/9));
+        verticalSpeed=0;
+      }
     }
-    position(delta,Math.hypot(left-oldX,depth-oldZ)/Math.max(.001,delta));
+    position(delta,moved/Math.max(.001,delta));
     return true;
   }
   resize();
-  return {camera,resize,home,tick,lock,attach(value){
+  return {camera,resize,home,tick,lock,get pedestrian(){return active?{x:left,z:depth}:null;},attach(value){
     game=value;choose(0);
   },enable(value){
     active=value;release();game?.enable(value);

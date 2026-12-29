@@ -19,6 +19,9 @@ if (!BROWSER) throw new Error('找不到 Edge/Chrome，请设置 EDGE_PATH');
 const ROOT = resolve(import.meta.dirname, '..');
 const PAGE_URL = 'file:///' + resolve(ROOT, 'index.html').replaceAll('\\', '/');
 const shuren=process.argv.includes('--shuren');
+const soundCheck=process.argv.includes('--sound');
+const roam=process.argv.includes('--roam');
+const waterCheck=process.argv.includes('--water');
 const OUT_DIR = resolve(ROOT, shuren?'.qa/shuren':'.qa/angles');
 const PORT = 9333;
 const PROFILE = resolve(ROOT, '.qa/tmp/profile');
@@ -149,7 +152,7 @@ try {
   const blank = await client.eval('document.getElementById("message").textContent');
   if (blank) throw new Error('场景未就绪：' + blank + (client.logs.length ? '\n' + client.logs.join('\n') : ''));
   if(shuren)await client.eval(`document.querySelector('[data-school="shuren"]').click();true`);
-  if (!process.argv.includes('--tools')&&selected.some(shot => shot.intro)) {
+  if (!waterCheck&&!soundCheck&&!roam&&!process.argv.includes('--tools')&&selected.some(shot => shot.intro)) {
     await client.send('Emulation.setDeviceMetricsOverride', DESKTOP);
     const image = await settledScreenshot(client);
     await writeFile(resolve(OUT_DIR, '25-intro.png'), Buffer.from(image, 'base64'));
@@ -172,7 +175,109 @@ try {
   if(!title.includes(shuren?'树人中学':'灵溪中学'))throw new Error('学校不匹配 '+title);
   await client.eval(`const slider=document.getElementById('time');slider.value=900;slider.dispatchEvent(new Event('input'));true`);
 
-  if(process.argv.includes('--tools')){
+  if(waterCheck){
+    await client.send('Emulation.setDeviceMetricsOverride',{...DESKTOP,width:960,height:600});
+    await client.eval(shuren?'document.querySelectorAll("nav button")[3].click();true':
+      'const detailMenu=document.getElementById("detail");detailMenu.value=20;detailMenu.dispatchEvent(new Event("change"));true');
+    await client.eval('document.getElementById("walk").click();true');
+    for(let i=0;!await client.eval('document.body.classList.contains("walking")');i++){
+      if(i>120)throw new Error(client.logs.join(' '));
+      await sleep(100);
+    }
+    const touch=async(type,x,y)=>client.send('Input.dispatchTouchEvent',{type,touchPoints:x?[{x,y}]:[]});
+    await touch('touchStart',240,150);
+    await touch('touchMove',shuren?240:568,shuren?188:218);
+    await touch('touchEnd');
+    const snap=async name=>{
+      await client.eval('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))');
+      const {data}=await client.send('Page.captureScreenshot',{format:'png'});
+      await writeFile(resolve(OUT_DIR,name+'.png'),Buffer.from(data,'base64'));
+    };
+    await snap('water-view');
+    await client.eval('document.getElementById("fire").click();true');
+    await snap('water-impact');
+    await snap('water-after');
+    console.log('Water and bridge rendering checked.');
+  }else if(roam){
+    if(!shuren)throw new Error('Use --shuren --roam');
+    await client.send('Emulation.setDeviceMetricsOverride',{...DESKTOP,width:800,height:500});
+    await client.eval('document.getElementById("walk").click();true');
+    for(let i=0;!await client.eval('document.body.classList.contains("walking")');i++){
+      if(i>120)throw new Error(client.logs.join(' '));
+      await sleep(100);
+    }
+    // Back across the south road, then coast to a stop facing the school.
+    await client.eval(`new Promise(resolve=>{
+      const key=(type,code)=>window.dispatchEvent(new KeyboardEvent(type,{code}));
+      let last,elapsed=0;
+      function frame(t){
+        if(last)elapsed+=Math.min(.1,(t-last)/1000);
+        last=t;
+        if(elapsed<2.32)requestAnimationFrame(frame);
+        else {
+          key('keyup','KeyS');key('keyup','ShiftLeft');
+          resolve(true);
+        }
+      }
+      key('keydown','ShiftLeft');key('keydown','KeyS');
+      requestAnimationFrame(frame);
+    })`);
+    await client.eval('new Promise(r=>{let n=0;function step(){if(++n>6)r(true);else requestAnimationFrame(step)}step()})');
+    const {data}=await client.send('Page.captureScreenshot',{format:'png'});
+    await writeFile(resolve(OUT_DIR,'outside.png'),Buffer.from(data,'base64'));
+    console.log('Shuren south road walk completed.');
+  }else if(soundCheck){
+    await client.send('Emulation.setDeviceMetricsOverride',{...DESKTOP,width:960,height:600});
+    // Meter the actual master output, with no changes to the production bundle.
+    await client.eval(`(()=>{
+      const connect=AudioNode.prototype.connect;
+      AudioNode.prototype.connect=function(dest,...args){
+        if(dest===this.context.destination){
+          window.meter=this.context.createAnalyser();
+          meter.fftSize=4096;
+          connect.call(this,meter);
+          AudioNode.prototype.connect=connect;
+        }
+        return connect.call(this,dest,...args);
+      };
+      window.peak=()=>{
+        const a=new Float32Array(meter.fftSize);
+        meter.getFloatTimeDomainData(a);
+        return a.reduce((m,x)=>Math.max(m,Math.abs(x)),0);
+      };
+      document.querySelector('[data-weather=rain]').click();
+    })()`);
+    await client.send('Runtime.evaluate',{expression:'document.getElementById("walk").click()',userGesture:true});
+    for(let i=0;!await client.eval('document.body.classList.contains("walking")&&window.meter?.context.state==="running"&&peak()>.001');i++){
+      if(i>60)throw new Error('No game audio '+client.logs.join(' '));
+      await sleep(150);
+    }
+    const click=async id=>client.eval('document.getElementById("'+id+'").click();true');
+    const snap=async name=>{
+      const {data}=await client.send('Page.captureScreenshot',{format:'png'});
+      await writeFile(resolve(OUT_DIR,name+'.png'),Buffer.from(data,'base64'));
+    };
+    console.log('Rain peak',await client.eval('peak()'));
+    await click('sound');
+    await client.eval('const volumeSlider=document.getElementById("volume");volumeSlider.value=47;volumeSlider.dispatchEvent(new Event("input"));true');
+    await snap('sound');
+    await click('mute');await sleep(350);
+    if(await client.eval('peak()>.0001||document.getElementById("volume").value!=="0"'))throw new Error('Mute failed');
+    await client.send('Input.dispatchKeyEvent',{type:'keyDown',key:'n',code:'KeyN'});
+    await client.send('Input.dispatchKeyEvent',{type:'keyUp',key:'n',code:'KeyN'});
+    for(let i=0;!await client.eval('peak()>.001&&volumeSlider.value==="47"');i++){
+      if(i>20)throw new Error('Unmute failed '+await client.eval('[peak(),volumeSlider.value,meter.context.state]')+client.logs.join(' '));
+      await sleep(180);
+    }
+    await client.eval('document.querySelector("[data-weather=clear]").click();document.querySelectorAll("#hotbar button")[1].click();true');
+    await click('fire');
+    await client.send('Emulation.setDeviceMetricsOverride',{...SHOTS[7].viewport,deviceScaleFactor:1});
+    await sleep(450);
+    await snap('sound-mobile');
+    await click('map');await sleep(350);
+    if(await client.eval('peak()>.0001'))throw new Error('Overview still playing');
+    console.log('Volume, mute, keyboard restore and overview silence passed.');
+  }else if(process.argv.includes('--tools')){
     await client.send('Emulation.setDeviceMetricsOverride',{...DESKTOP,width:1100,height:700});
     await client.eval('document.getElementById("walk").click();true');
     for(let i=0;!await client.eval('document.body.classList.contains("walking")');i++){
@@ -218,7 +323,7 @@ try {
     await client.eval('document.getElementById("map").click();true');
     if(await client.eval('document.querySelector(".disclaimer").getClientRects().length'))throw new Error('warning visible in overview');
   }
-  for (const shot of process.argv.includes('--tools')?[]:selected) {
+  for (const shot of waterCheck||soundCheck||roam||process.argv.includes('--tools')?[]:selected) {
     if (shot.intro) continue;
     await client.send('Emulation.setDeviceMetricsOverride', shot.viewport ?? DESKTOP);
     await sleep(400);

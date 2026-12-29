@@ -98,9 +98,10 @@ export function createCampusModel(scene,centerX,centerZ) {
     mesh.position.y = base;
     mesh.receiveShadow = true;
     campus.add(mesh);
+    return mesh;
   }
-  // 先确定校内取景和步行范围，再添加街区，街区建筑也参与破坏。
-  function finish(baseOutline,traffic,heightAt,addContext) {
+  // 校园取景范围与步行范围相互独立。
+  function finish(baseOutline,traffic,heightAt,addContext,walkOutline=baseOutline) {
     damage.traffic=traffic;
     const bounds=instanceBounds.clone();
     for(const [left,depth] of baseOutline) bounds.expandByPoint(scratch.min.set(left,0,depth));
@@ -112,7 +113,24 @@ export function createCampusModel(scene,centerX,centerZ) {
       (o.userData.damagePanel||(['PlaneGeometry','BoxGeometry'].includes(o.geometry.type)&&(o.position.y>2||o.userData.fabric))));
     const solidCount=solids.length;
     addContext();
-    solids.length=solidCount;
+    if(walkOutline===baseOutline)solids.length=solidCount;
+    // Index oriented footprints once. After damage, the fracture grid replaces
+    // destructible footprints, including those of the surrounding streets.
+    const cellSize=24,solidCells=new Map(),fixedCells=new Map();
+    const cell=n=>Math.floor(n/cellSize);
+    const cellKey=(x,z)=>x*4096+z;
+    function index(map,key,solid){
+      if(!map.has(key))map.set(key,[]);
+      map.get(key).push(solid);
+    }
+    for(const solid of solids){
+      const [x,z,w,d,c,s,replaceable]=solid;
+      const dx=Math.abs(w*c)+Math.abs(d*s),dz=Math.abs(w*s)+Math.abs(d*c);
+      for(let i=cell(x-dx);i<=cell(x+dx);i++)for(let j=cell(z-dz);j<=cell(z+dz);j++){
+        index(solidCells,cellKey(i,j),solid);
+        if(!replaceable)index(fixedCells,cellKey(i,j),solid);
+      }
+    }
     const lights=[];
     const falloff=document.createElement('canvas');
     falloff.width=falloff.height=64;
@@ -152,14 +170,14 @@ export function createCampusModel(scene,centerX,centerZ) {
     }
     function walkSurface(left,depth) {
       let inside=false;
-      for(let index=0;index<baseOutline.length;index++) {
-        const [start,near]=baseOutline[index], [end,far]=baseOutline[(index+1)%baseOutline.length];
+      for(let index=0;index<walkOutline.length;index++) {
+        const [start,near]=walkOutline[index], [end,far]=walkOutline[(index+1)%walkOutline.length];
         if((near>depth)!==(far>depth)&&left<start+(end-start)*(depth-near)/(far-near)) inside=!inside;
       }
       if(!inside) return null;
       if(damage.blocks?.(left,depth)) return null;
-      for(const [center,row,halfWidth,halfDepth,cosine,sine,replaceable] of solids) {
-        if(replaceable&&damage.blocks) continue;
+      const grid=damage.blocks?fixedCells:solidCells;
+      for(const [center,row,halfWidth,halfDepth,cosine,sine] of grid.get(cellKey(cell(left),cell(depth)))??[]) {
         const across=left-center,along=depth-row;
         if(Math.abs(across*cosine-along*sine)<halfWidth&&Math.abs(across*sine+along*cosine)<halfDepth) return null;
       }
@@ -167,8 +185,13 @@ export function createCampusModel(scene,centerX,centerZ) {
     }
     function ground(x,z) {
       const h=walkSurface(x,z);
-      return h===null||h>1.65?h:damage.terrain?.cutHeight(x,z)??h;
+      if(h===null)return null;
+      const deck=damage.deckAt?.(x,z);
+      if(deck!==undefined)return deck;
+      return h>1.65||damage.water?.contains(x,z)?h:damage.terrain?.cutHeight(x,z)??h;
     }
+    ground.inWater=(x,z)=>!!damage.water?.contains(x,z)&&
+      (ground(x,z)??Infinity)<damage.water.level;
     return {bounds,setNight,ground,traffic,campus,damage};
   }
   return {campus,damage,solids,random,put,box,line,shape,cubes,steel,windows,bulbs,pools,round,crown,cypress,foliage,finish,

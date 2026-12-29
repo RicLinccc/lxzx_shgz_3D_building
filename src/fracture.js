@@ -1,4 +1,5 @@
 import { interactions } from './interactions.js';
+import { createWater } from './water.js';
 import * as T from 'three';
 import R from '@dimforge/rapier3d-compat';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
@@ -20,12 +21,28 @@ const surfaces=new T.MeshStandardMaterial({roughness:.86,flatShading:true});
 let ready;
 
 // Geometry and physics share the parent model's local coordinates (about two units per metre).
-export async function fracture(campus,damage,onImpact) {
+export async function fracture(campus,damage,onImpact,play) {
   await (ready??=R.init());
   const world=new R.World({x:0,y:-19.6,z:0});
+  const events=play?new R.EventQueue(true):undefined;
+  const materials=new Map(),hits=new Map();
+  // Ignore resting contacts. Keep only the strongest impact per material each frame.
+  function contact(event) {
+    const a=materials.get(event.collider1()),b=materials.get(event.collider2());
+    const part=!a||b&&b.mass>a.mass?b:a;
+    if(!part||part.held||part.rewind||part.frozen)return;
+    const impulse=event.totalForceMagnitude()*step;
+    const speed=impulse/part.mass;
+    if(speed<2.7)return;
+    const name=part.icy?'glass':part.sound;
+    const volume=clamp(Math.sqrt(speed/18)*Math.pow(part.mass,.16),.08,1.12);
+    if((hits.get(name)?.volume??0)>=volume)return;
+    hits.set(name,{volume,part});
+  }
   world.timestep=step;
   const grid=new Map(), changed=new Set(), fixed=new Map(), bodies=[],assemblies=new Map();
-  const terrain=damage.land?createTerrain(campus,world,damage.land,surface):null;
+  const water=damage.water;
+  const terrain=damage.land?createTerrain(campus,world,damage.land,surface,water):null;
   const spans=new Map();
   damage.terrain=terrain;
   damage.traffic?.setTerrain?.(terrain);
@@ -41,6 +58,7 @@ export async function fracture(campus,damage,onImpact) {
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
     campus.add(mesh);
   }
+  const waterFx=water&&createWater(campus,water,play);
   // Standalone scenes without a height field use a flat floor.
   const floorY=.65;
   const floor=!terrain&&world.createCollider(new R.ColliderDesc(new R.HalfSpace(new V(0,1,0)))
@@ -82,20 +100,20 @@ export async function fracture(campus,damage,onImpact) {
       if(kind==='pole'||kind==='leaf') size.multiply(new V(2,kind==='leaf'&&mesh.geometry.type!=='ConeGeometry'?2:1,2));
       if(size.x*size.y*size.z<.0001) continue;
       const tag=tags?.get(i);
-      if(!tag?.frame&&kind!=='steel'&&center.y+size.y*.5<1.65) {
+      if(!tag?.frame&&!tag?.plant&&!tag?.shore&&kind!=='steel'&&center.y+size.y*.5<1.65) {
         if(kind==='box'&&center.y+size.y*.5>(terrain ? .1 : .68)&&size.x*size.z>8)
           register({center,q,size,kind:'base'});
         continue;
       }
       const type=kind==='box'&&[0x48647a,0x365970].includes(color.getHex())?'glass':kind;
       if(tag?.pier) {
-        const span=spans.get(tag.frame)??{left:Infinity,right:-Infinity,area:0};
-        span.left=Math.min(span.left,center.x);span.right=Math.max(span.right,center.x);
+        const span=spans.get(tag.frame)??{left:Infinity,right:-Infinity,area:0,axis:tag.axis??'x'};
+        span.left=Math.min(span.left,center[span.axis]);span.right=Math.max(span.right,center[span.axis]);
         span.area+=size.x*size.z;
         spans.set(tag.frame,span);
       }
       register({mesh,i,center,q,size,color,kind:type,role:roles?.get(i),
-        tag:tag?.pier?{...tag,area:size.x*size.z}:tag});
+        tag:tag?.pier?{...tag,area:size.x*size.z,foot:center.y-size.y*.5}:tag});
     }
   }
   for(const mesh of damage.panels) {
@@ -109,7 +127,7 @@ export async function fracture(campus,damage,onImpact) {
   function surface(x,z) {
     const lower=damage.lowerSurface?.(x,z);
     if(lower!==undefined)return lower;
-    let h=0;
+    let h=damage.baseHeight??0;
     for(const p of grid.get(Math.floor(x/16)*4096+Math.floor(z/16))??[]) {
       if(p.kind!=='base'||p.bounds.max.y<=h) continue;
       sample.set(x,p.center.y,z).sub(p.center).applyQuaternion(p.inv);
@@ -122,11 +140,22 @@ export async function fracture(campus,damage,onImpact) {
     temp.copy(point).sub(p.center).applyQuaternion(p.inv);
     return Math.hypot(...axes.map(k=>Math.max(0,Math.abs(temp[k])-p.size[k]*.5)));
   }
+  // Only surviving pieces support a walker. Do not convert decks into terrain,
+  // so fragments can pass through the opening and into the river underneath.
+  function deckAt(x,z){
+    let top;
+    for(const p of grid.get(Math.floor(x/16)*4096+Math.floor(z/16))??[]){
+      if(!p.tag?.deck||x<p.bounds.min.x||x>p.bounds.max.x||z<p.bounds.min.z||z>p.bounds.max.z)continue;
+      if(distance(p,sample.set(x,p.center.y,z))<.001)top=Math.max(top??-Infinity,p.bounds.max.y);
+    }
+    return top;
+  }
+  if(spans.size)damage.deckAt=deckAt;
   function blocks(x,z) {
     const v=new V(x,2.44,z);
     box.setFromCenterAndSize(v,temp.set(1.35,1.9,1.35));
     for(const p of query(box)) {
-      if(p.kind==='leaf'||p.bounds.max.y<2.3||p.bounds.min.y>3.06) continue;
+      if(p.kind==='leaf'||p.tag?.deck||p.bounds.max.y<2.3||p.bounds.min.y>3.06) continue;
       if(distance(p,v)<.63) return true;
     }
     return false;
@@ -144,7 +173,7 @@ export async function fracture(campus,damage,onImpact) {
     }
     const local=new T.Ray(), unit=new T.Box3(), hit=new V();
     for(const p of query(new T.Box3().setFromPoints([a,b]))) {
-      if((camera&&p.kind==='leaf')||(terrain&&p.kind==='base')) continue;
+      if(p.tag?.plant||(camera&&p.kind==='leaf')||(terrain&&p.kind==='base')) continue;
       local.origin.copy(a).sub(p.center).applyQuaternion(p.inv);
       local.direction.copy(dir).applyQuaternion(p.inv);
       unit.max.copy(p.size).multiplyScalar(.5);unit.min.copy(unit.max).negate();
@@ -204,7 +233,7 @@ export async function fracture(campus,damage,onImpact) {
   }
   function localColliders(area) {
     for(const p of query(area)) {
-      if(fixed.has(p)||p.kind==='leaf'||p.kind==='panel'||(terrain&&p.kind==='base')) continue;
+      if(fixed.has(p)||p.tag?.plant||p.kind==='leaf'||p.kind==='panel'||(terrain&&p.kind==='base')) continue;
       const {x,y,z}=p.center, h=p.size.clone().multiplyScalar(.5);
       const desc=R.ColliderDesc.cuboid(h.x,h.y,h.z).setTranslation(x,y,z).setRotation(p.q);
       fixed.set(p,world.createCollider(desc));
@@ -223,6 +252,7 @@ export async function fracture(campus,damage,onImpact) {
     const i=bodies.indexOf(b);
     if(i<0)return;
     bodies.splice(i,1);
+    if(events)materials.delete(b.collider);
     world.removeRigidBody(b.body);
     if(b.group) {
       campus.remove(b.group);
@@ -255,15 +285,25 @@ export async function fracture(campus,damage,onImpact) {
       shape=R.ColliderDesc.convexHull(vertices);
     } else shape=chip?R.ColliderDesc.ball(h.x):R.ColliderDesc.cuboid(h.x,h.y,h.z);
     const density={leaf:.18,glass:.65,steel:4.8,pole:2.1,panel:.45}[p.kind]??1.5;
-    world.createCollider(shape.setDensity(density)
+    const collider=world.createCollider(shape.setDensity(density)
       .setFriction(.77).setRestitution(chip ? .32 : .15),body);
     if(radius)impulse(body,point,radius);
     age=0;
     if(structural&&body.angvel().x===0)body.setAngvel(new V().randomDirection().multiplyScalar(.42),true);
     if(delay>0)body.setEnabled(false);
     const entry={body,size,structural,chip,delay,fallSpeed:0,group:p.group,source:p.source,origin:p.center.clone(),
+      floats:!!p.tag?.plant||p.kind==='leaf',
       mesh:chip?chips:masonry?rubble:p.kind==='wheel'?tyres:bars,
       color:p.color.clone().multiplyScalar(structural ? .88 : .55+Math.random()*.44)};
+    if(events){
+      entry.mass=Math.max(.005,body.mass());
+      entry.collider=collider.handle;
+      entry.sound=p.kind==='glass'?'glass':['vehicle','steel','pole'].includes(p.kind)?'metal':
+        chip||entry.mass<.28?'grit':'stone';
+      materials.set(collider.handle,entry);
+      collider.setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS);
+      collider.setContactForceEventThreshold(entry.mass*2.7/step);
+    }
     bodies.push(entry);
     return entry;
   }
@@ -302,7 +342,7 @@ export async function fracture(campus,damage,onImpact) {
       }
     }
     // A pier must have a continuous path to its own footing, independent of the roof.
-    const feet=new Set([...parts].filter(p=>p.tag.pier&&p.bounds.min.y<=1.1&&
+    const feet=new Set([...parts].filter(p=>p.tag.pier&&p.bounds.min.y<=Math.min(1.1,p.tag.foot+.045)&&
       (terrain?.cutHeight(p.center.x,p.center.z)??1)>=p.bounds.min.y-.5));
     flood([...feet],p=>p.tag.pier);
     // A narrow skin on the back of a hollowed column cannot carry its original load.
@@ -326,8 +366,10 @@ export async function fracture(campus,damage,onImpact) {
     if(!span)return;
     const center=(span.left+span.right)/2;
     const area=[...new Set(bearings.map(p=>p.tag))].reduce((a,pier)=>a+capacity.get(pier),0);
-    if(area>=span.area*.24&&bearings.some(p=>p.center.x<center)&&bearings.some(p=>p.center.x>center)) {
+    if(area>=span.area*.24&&bearings.some(p=>p.center[span.axis]<center)&&bearings.some(p=>p.center[span.axis]>center)) {
       flood(bearings,p=>!p.tag.trim&&!p.tag.pier);
+      // Rails can hold their own posts, but cannot hold up a missing deck.
+      if(beams.some(p=>p.tag.deck))flood([...anchored],p=>p.tag.trim);
     }
     for(const p of parts) {
       if(anchored.has(p))continue;
@@ -347,6 +389,8 @@ export async function fracture(campus,damage,onImpact) {
     const broken=[],kept=[];
     actions.breakIce(point,radius);
     const frames=new Set(),cars=new Set(),falling=[],wreck=[];
+    const wet=water?.contains(point.x,point.z)&&Math.abs(point.y-water.level)<Math.max(.6,radius*.55);
+    if(wet)waterFx.splash(point,radius);
     const crater=terrain?.dig(point,radius);
     damage.traffic?.breakCars?.(point,radius,wreck);
     age=0;
@@ -373,6 +417,13 @@ export async function fracture(campus,damage,onImpact) {
     kept.forEach(retain);
     for(const key of frames)checkFrame(key,falling);
     settleStructure(broken,query,detach,retain,terrain,falling);
+    if(play){
+      const level=clamp(radius/6,.28,1);
+      if(!wet&&(crater||broken.length))play('crack',point,level);
+      if(wreck.length||broken.some(p=>p.kind==='steel'||p.kind==='pole'))play('metal',point,.82);
+      if(broken.some(p=>p.kind==='glass')||wreck.some(p=>p.kind==='glass'))play('glass',point,.91);
+      if(falling.length)play('collapse',point,clamp(falling.length/18,.46,1.3));
+    }
     localColliders(new T.Box3().setFromCenterAndSize(point,temp.setScalar(44)));
     if(falling.length) {
       const area=new T.Box3().setFromPoints(falling.map(p=>p.center)).expandByScalar(10);
@@ -398,7 +449,7 @@ export async function fracture(campus,damage,onImpact) {
         spawn({center,size,q,color,kind:'box'},point,radius);
       }
     }
-    for(let i=0;i<(radius<2?3:18+power*9);i++) {
+    for(let i=0;i<(wet?0:radius<2?3:18+power*9);i++) {
       const size=new V().setScalar(.13+Math.random()*.43);
       const center=point.clone().add(new V().randomDirection().multiplyScalar(.7+Math.random()*1.6));
       spawn({center,size,q:new Q().random(),color:new T.Color(crater?0x96765b:0xb3aca0)},point,radius,true);
@@ -443,14 +494,16 @@ export async function fracture(campus,damage,onImpact) {
     for(const b of [...bodies])if(sources.has(b.source)||b.origin.distanceTo(point)<=radius)remove(b);
     terrain?.repair(point,radius);
     damage.traffic?.repair?.(point,radius);
+    play?.('restore',point);
     age=0;
   }
-  const actions=interactions({campus,damage,bodies,query,distance,assemblies,detach,spawn,remove,
+  const actions=interactions({campus,damage,bodies,query,distance,assemblies,detach,spawn,remove,play,
     wake(){age=0;damage.blocks=blocks;},colliders:localColliders,blast});
   function tick(dt,target) {
     const pending=actions.repairs.length>0||actions.fields.length>0||actions.frost.length>0;
     actions.update(dt,target,repair);
-    if(!bodies.length||age>12)return pending;
+    const ripples=waterFx?.tick(dt);
+    if(!bodies.length||age>12)return pending||!!ripples;
     age+=dt;
     accumulator=Math.min(accumulator+dt,.1);
     while(accumulator>=step){
@@ -463,18 +516,28 @@ export async function fracture(campus,damage,onImpact) {
           if(!part.frozen&&!part.rewind){body.setEnabled(true);body.wakeUp();}
         }
         if(body.isSleeping()||!body.isEnabled())continue;
-        if(terrain)terrain.cover(body.translation());
+        if(terrain){
+          const pos=body.translation();
+          terrain.cover(pos);
+          waterFx?.immerse(part,pos,step);
+        }
         if(onImpact&&part.structural){
           const speed=-body.linvel().y;
-          if(part.fallSpeed>7&&part.fallSpeed-speed>5&&dustCooldown<=0){
+          if(!part.wet&&part.fallSpeed>7&&part.fallSpeed-speed>5&&dustCooldown<=0){
             onImpact(new V().copy(body.translation()),Math.min(9,part.fallSpeed*.42));
             dustCooldown=.065;
           }
           part.fallSpeed=speed;
         }
       }
-      world.step();accumulator-=step;
+      world.step(events);
+      events?.drainContactForceEvents(contact);
+      accumulator-=step;
     }
+    for(const [name,{part,volume}] of hits){
+      play(name,part.body.translation(),volume*.63,clamp(part.mass**(-.08),.68,1.42));
+    }
+    hits.clear();
     for(const m of moving) m.count=0;
     const orientation=new Q();
     for(const {body,size,mesh:m,color,group,icy,frozen} of bodies) {
@@ -491,6 +554,8 @@ export async function fracture(campus,damage,onImpact) {
     return true;
   }
   function reset() {
+    waterFx?.clear();
+    events?.clear();hits.clear();
     actions.clear();retained.clear();
     terrain?.reset();
     damage.traffic?.reset?.();
@@ -505,5 +570,5 @@ export async function fracture(campus,damage,onImpact) {
     slots.length=remnants.count=0;
     damage.blocks=null;accumulator=dustCooldown=0;
   }
-  return {actions,repairTarget,trace,blast,tick,reset};
+  return {actions,repairTarget,trace,blast,tick,reset,waterFx,dispose(){events?.free();world.free();}};
 }

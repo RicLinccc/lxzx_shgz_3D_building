@@ -16,7 +16,7 @@ const lingxiSpawns=[
   [912,304,Math.PI/2,.012],[676,415,Math.PI/2,0],[464,398,Math.PI/2,.12],
   [250,450,0,.17],[475,382,-Math.PI/2,0],[536,330,-.64,.12]
 ];
-export async function createGame(campus,damage,ground,spawns=lingxiSpawns) {
+export async function createGame(campus,damage,ground,spawns=lingxiSpawns,sound,weather) {
   const physics=await fracture(campus,damage,(point,size)=>{
     if(!active)return;
     for(let i=0;i<6;i++){
@@ -25,11 +25,11 @@ export async function createGame(campus,damage,ground,spawns=lingxiSpawns) {
       fx.puff(point,drift.multiplyScalar(size),size*(.7+Math.random()*.65),1.2+Math.random());
     }
     shake=Math.max(shake,Math.min(.013,.045*size/(12+local.distanceTo(point))));
-  });
+  },sound?.play);
   const player=toddler(),fx=effects(campus);
   campus.add(player.root);
-  const local=new V(),forward=new V(),right=new V();
-  let boom=1,previousView='';
+  const local=new V(),forward=new V(),right=new V(),listenerRight=new V();
+  let boom=1,previousView='',wading=false;
   const shots=[],spares=[fx.rocket];
   const {actions}=physics;
   const visuals=toyEffects(campus,actions);
@@ -37,10 +37,13 @@ export async function createGame(campus,damage,ground,spawns=lingxiSpawns) {
   const slots=[...document.querySelectorAll('#hotbar button')];
   let power=1,kick=0,active=false,shake=0,firstPerson=false;
   let slot=0,laser=null,feedback=0,viewCamera;
-  function release(){laser=null;}
+  function release(){laser=null;sound?.stopLoop('laser');}
   function equip(i) {
     release();
-    if(i!==slot)actions.drop();
+    if(i!==slot){
+      actions.drop();sound?.stopLoop('carry');kick=0;
+      if(active)sound?.play('equip',null,.65);
+    }
     slot=i;feedback=0;
     player.equip(i);
     id('fire').disabled=slot!==3&&timers[slot]>0;
@@ -51,13 +54,14 @@ export async function createGame(campus,damage,ground,spawns=lingxiSpawns) {
   }
   const controls=[...document.querySelectorAll('#power button')];
   function select(i) {
+    if(power!==i)sound?.play('equip',null,.55,.86+i*.14);
     power=i;
     controls.forEach((el,j)=>el.setAttribute('aria-pressed',j===power));
   }
   controls.forEach((el,i)=>el.onclick=()=>select(i));
   function home(index) {
-    release();actions.drop();
-    previousView='';
+    release();actions.drop();sound?.stopLoop('carry');
+    previousView='';wading=false;
     const [x,z,yaw,pitch]=spawns[index]??spawns[0];
     for(let r=0;r<=25;r++) for(let i=0;i<16;i++){
       const left=x+r*Math.cos(i*Math.PI/8),depth=z+r*Math.sin(i*Math.PI/8);
@@ -74,7 +78,11 @@ export async function createGame(campus,damage,ground,spawns=lingxiSpawns) {
     const distance=5.83+(1-width)*.39;
     const lift=2.1;
     player.root.position.set(x,h,z);player.root.rotation.y=yaw;
-    player.pose(dt,speed,pitch,kick,state);
+    const stepped=player.pose(dt,speed,pitch,kick,state);
+    const wet=damage.water&&h<damage.water.level&&ground.inWater(x,z);
+    if(active&&wet&&(!wading||stepped))physics.waterFx.splash(player.root.position,wading?.53:1.64,true);
+    if(active&&!wet&&stepped)sound?.play('step',null,speed>10?.94:.7,speed>10?.91:1);
+    wading=wet;
     forward.set(0,0,-1).applyEuler(new T.Euler(pitch,yaw,0,'YXZ'));
     right.set(Math.cos(yaw),0,-Math.sin(yaw));
     const anchor=new V(x,h+lift,z);
@@ -90,6 +98,7 @@ export async function createGame(campus,damage,ground,spawns=lingxiSpawns) {
     }
     const viewMode=state.first?'first':state.inspect?'inspect':'shoulder';
     if(!state.first){
+      if(wet)local.y=Math.max(local.y,damage.water.level+.45);
       const obstruction=physics.trace(anchor,local,true);
       const available=obstruction?Math.max(0,anchor.distanceTo(obstruction)-.16)/anchor.distanceTo(local):1;
       // Pull in immediately to stay in front of a wall, ease out after clearing its edge.
@@ -102,6 +111,7 @@ export async function createGame(campus,damage,ground,spawns=lingxiSpawns) {
     camera.position.copy(local).add(campus.position);
     if(state.inspect)camera.lookAt(anchor.add(campus.position));
     else camera.rotation.set(pitch+kick*.028+(Math.random()-.5)*shake,yaw,0,'YXZ');
+    sound?.listen(local,listenerRight.set(1,0,0).applyQuaternion(camera.quaternion));
   }
   function muzzle(camera) {
     if(firstPerson)return new V(.24,-.23,-1.12).applyQuaternion(camera.quaternion).add(local);
@@ -111,6 +121,8 @@ export async function createGame(campus,damage,ground,spawns=lingxiSpawns) {
     if(!active)return;
     if(slot===3)laser=camera;
     if(timers[slot]>0)return;
+    const cue=['launch','hammer',actions.held?'throw':'grab','zap','frost','pull','bubble','gust','rewind'][slot];
+    if(cue)sound?.play(cue);
     const dir=camera.getWorldDirection(new V());
     const from=muzzle(camera),color=tools[slot][2];
     const far=local.clone().addScaledVector(dir,slot===0?550:185);
@@ -126,6 +138,7 @@ export async function createGame(campus,damage,ground,spawns=lingxiSpawns) {
       point.copy(target&&target.distanceTo(feet)<6?target:swing);
     }
     if(slot===2&&actions.held) {
+      sound?.stopLoop('carry');
       hint(actions.grab(point,dir));
     } else if(slot>0) {
       if(slot!==1)visuals.connect(from,point,color,slot===3?.19:.14);
@@ -161,21 +174,36 @@ export async function createGame(campus,damage,ground,spawns=lingxiSpawns) {
     fx.puff(rocket.position,new V(),1.9,.18,true);
     id('fire').disabled=true;
   }
-  function tick(dt) {
+  function tick(dt,elapsed=dt) {
     const carry=actions.held?local.clone().addScaledVector(forward,firstPerson?10:16):null;
     if(carry)carry.y=Math.max(carry.y,player.root.position.y+3.6);
     const busy=physics.tick(dt,carry);
     visuals.tick(dt);
     if(!active&&!busy) return false;
-    kick*=Math.exp(-dt*(slot===1?5:11));shake*=Math.exp(-dt*10);
+    kick*=Math.exp(-dt*(slot===1?13:19));shake*=Math.exp(-dt*15);
     if(kick<.0001) kick=0;
     if(shake<.0001) shake=0;
     for(let i=0;i<timers.length;i++)if(timers[i]>0){
-      timers[i]=Math.max(0,timers[i]-dt);
+      // A slow physics frame should not stretch the trigger interval.
+      timers[i]=timers[i]<=elapsed+1e-8?0:timers[i]-elapsed;
       slots[i].style.setProperty('--cool',timers[i]/tools[i][3]);
     }
     if(feedback>0&&(feedback-=dt)<=0)id('toolHint').textContent=tools[slot][1];
-    if(laser)fire(laser);
+    if(laser){
+      if(!timers[slot]){
+        fire(laser);
+        slots[slot].style.setProperty('--cool',1);
+      }else{
+        const far=local.clone().addScaledVector(laser.getWorldDirection(new V()),185);
+        visuals.connect(muzzle(laser),physics.trace(local,far)??far,tools[slot][2],.07);
+      }
+    }
+    if(active&&sound){
+      if(laser)sound.follow('laser','laser');
+      if(actions.held)sound.follow('carry','carry',actions.held.body.translation());
+      for(const f of actions.fields)sound.follow(f,f.wind?'wind':'gravity',f.center,Math.min(1,f.time*3));
+      if(weather?.name==='rain')sound.follow('rain','rain',null,.63);
+    }
     if(actions.held)visuals.connect(muzzle(viewCamera),
       new V().copy(actions.held.body.translation()),tools[2][2]);
     for(let i=shots.length-1;i>=0;i--) {
@@ -188,14 +216,17 @@ export async function createGame(campus,damage,ground,spawns=lingxiSpawns) {
       a.copy(hit??b);
       if(hit) {
         const radius=physics.blast(hit,charge);
-        fx.explode(hit,radius);
+        sound?.play('boom',hit,.92+charge*.2,1.12-charge*.12);
+        if(!damage.water?.contains(hit.x,hit.z)||Math.abs(hit.y-damage.water.level)>.12)
+          fx.explode(hit,radius);
         shake=Math.min(.045,.19*radius/(6+local.distanceTo(hit)));
       }
       if(hit||shots[i].flight>5.8) {
         rocket.visible=false;
         spares.push(rocket);shots.splice(i,1);
-      }
+      }else sound?.follow(rocket,'jet',a,.82);
     }
+    sound?.frame();
     fx.tick(dt);
     id('fire').disabled=slot!==3&&timers[slot]>0;
     return true;
@@ -203,12 +234,12 @@ export async function createGame(campus,damage,ground,spawns=lingxiSpawns) {
   function clearShots() {
     for(const {rocket} of shots){rocket.visible=false;spares.push(rocket);}
     shots.length=0;
-    release();actions.drop();visuals.clear();
+    release();actions.drop();visuals.clear();sound?.clear();
     timers.fill(0);slots.forEach(el=>el.style.removeProperty('--cool'));
     id('toolHint').textContent=tools[slot][1];
     fx.reset();kick=shake=feedback=0;id('fire').disabled=false;
   }
-  function reset() {physics.reset();clearShots();}
+  function reset() {physics.reset();clearShots();if(active)sound?.play('restore');}
   function ceiling(x,y,z,dy) {
     return physics.trace(new V(x,y,z),new V(x,y+dy+.035,z),true);
   }

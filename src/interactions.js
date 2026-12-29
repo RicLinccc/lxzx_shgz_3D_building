@@ -20,7 +20,7 @@ function carModel(parts) {
   return {center,size:bounds.getSize(new V()),q:new Q(),kind:'vehicle',color:new T.Color('white'),group};
 }
 
-export function interactions({campus,damage,bodies,query,distance,assemblies,detach,spawn,remove,wake,colliders,blast}) {
+export function interactions({campus,damage,bodies,query,distance,assemblies,detach,spawn,remove,wake,colliders,blast,play}) {
   const fields=[],frost=[],repairs=[];
   let held=null;
   const position=b=>new V().copy(b.body.translation());
@@ -28,9 +28,9 @@ export function interactions({campus,damage,bodies,query,distance,assemblies,det
     return query(new T.Box3().setFromCenterAndSize(point,new V().setScalar(2*r)));
   }
   function lift(point,r=1.5,onlyCar=false) {
-    const parts=damage.traffic?.take?.(point,r);
+    const moving=damage.traffic?.take?.(point,r);
     let item;
-    if(parts)item=carModel(parts);
+    if(moving)item={...carModel(moving.parts),velocity:moving.velocity};
     if(!item)for(const p of nearby(point,r)) {
       if(!p.tag?.car||distance(p,point)>r)continue;
       const car=[];
@@ -64,8 +64,10 @@ export function interactions({campus,damage,bodies,query,distance,assemblies,det
     if(held&&bodies.includes(held)){
       held.held=false;
       held.body.setGravityScale(1,true);
-      held.body.setLinvel(dir?dir.clone().multiplyScalar(41).add(new V(0,5,0)):new V(),true);
-      held.body.setAngvel(new V(1,2,0),true);
+      const velocity=new V().copy(held.body.linvel()).clampLength(0,24);
+      if(dir)velocity.addScaledVector(dir,41).add(new V(0,5,0));
+      held.body.setLinvel(velocity,true);
+      if(dir)held.body.setAngvel(new V(1,2,0),true);
       held.thrown=!!dir;
     }
     held=null;
@@ -127,7 +129,9 @@ export function interactions({campus,damage,bodies,query,distance,assemblies,det
   }
   function breakIce(point,r) {
     for(const b of bodies)if(b.frozen&&position(b).distanceTo(point)<r+2){thaw(b);b.icy=true;}
-    for(let i=frost.length-1;i>=0;i--)if(frost[i].center.distanceTo(point)<r+3)frost.splice(i,1);
+    for(let i=frost.length-1;i>=0;i--)if(frost[i].center.distanceTo(point)<r+3){
+      play?.('ice',frost[i].center);frost.splice(i,1);
+    }
   }
   function freeze(point) {
     const old=frost.find(f=>f.center.distanceTo(point)<5.6);
@@ -140,10 +144,14 @@ export function interactions({campus,damage,bodies,query,distance,assemblies,det
     }
     return '已冻结 · 再次击中碎冰';
   }
+  function windHeight({x,z}) {
+    return damage.deckAt?.(x,z)??(damage.water?.contains(x,z)?damage.water.level:
+      Math.max(1,damage.terrain?.height(x,z)??1));
+  }
   function vortex(point,dir,wind) {
     const center=point.clone();
     if(!wind)center.y+=2;
-    else center.y=Math.max(1,damage.terrain?.height(point.x,point.z)??1);
+    else center.y=windHeight(point);
     const direction=new V(dir.x,0,dir.z).normalize();
     const field={center,direction,wind,time:wind?4.8:3.5,interval:0};
     fields.push(field);
@@ -161,8 +169,10 @@ export function interactions({campus,damage,bodies,query,distance,assemblies,det
   function update(dt,target,repair) {
     if(held&&!bodies.includes(held))held=null;
     if(held&&target) {
-      const delta=target.clone().sub(position(held)).multiplyScalar(9).clampLength(0,76);
-      held.body.setLinvel(delta,true);held.body.setAngvel(new V(0,.75,0),true);
+      const delta=target.clone().sub(position(held)).multiplyScalar(6).clampLength(0,76);
+      const v=new V().copy(held.body.linvel());
+      held.body.setLinvel(v.lerp(delta,1-Math.exp(-dt*(held.group?13:21))),true);
+      held.body.setAngvel(new V(0,.75,0),true);
     }
     for(let i=repairs.length-1;i>=0;i--){
       const job=repairs[i];
@@ -171,7 +181,10 @@ export function interactions({campus,damage,bodies,query,distance,assemblies,det
     for(let i=fields.length-1;i>=0;i--) {
       const f=fields[i],c=f.center;
       if((f.time-=dt)<=0){fields.splice(i,1);continue;}
-      if(f.wind)c.addScaledVector(f.direction,dt*9);
+      if(f.wind){
+        c.addScaledVector(f.direction,dt*9);
+        c.y=windHeight(c);
+      }
       if((f.interval-=dt)<=0) {
         f.interval=f.wind?.48:1;
         lift(c,7,true);
@@ -196,8 +209,14 @@ export function interactions({campus,damage,bodies,query,distance,assemblies,det
         b.body.setTranslation(p,false);
       } else if(b.bubble>0) {
         b.bubble-=dt;
-        if(b.bubble<=0)b.body.setGravityScale(1,true);
-        else b.body.setLinvel(new V(Math.sin(b.bubble*2),4.6,.55),true);
+        if(b.bubble<=0){
+          play?.('pop',position(b));
+          b.body.setGravityScale(1,true);
+        }
+        else {
+          const v=new V().copy(b.body.linvel()),rise=new V(Math.sin(b.bubble*2),4.6,.55);
+          b.body.setLinvel(v.lerp(rise,1-Math.exp(-dt*(b.group?3.8:7))),true);
+        }
       } else if(b.frozen>0&&(b.frozen-=dt)<=0)thaw(b);
       if(b===held||b.thrown||b.bubble>0)colliders(new T.Box3().setFromCenterAndSize(position(b),new V(15,15,15)));
       if(b.thrown&&new V().copy(b.body.linvel()).length()<12)b.thrown=false;

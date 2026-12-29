@@ -110,5 +110,5 @@ export function createWeather(mist,aerialMist,orbitRadius,refresh) {
     }
     brush.globalAlpha=1;
   }
-  return {apply,sky,draw,invalidate(){dirty=true;}};
+  return {apply,sky,draw,get name(){return name;},invalidate(){dirty=true;}};
 }

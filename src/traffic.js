@@ -5,7 +5,7 @@ export function createTraffic(campus,street,eastRoad,westRoad) {
   const cars=[];
   function lane(path,offset,speed,starts) {
     const length=path.getLength();
-    for(const start of starts) cars.push({path,length,offset,speed,start,
+    for(const start of starts) cars.push({path,length,offset,speed,distance:start%length,pace:Math.abs(speed),pitch:0,roll:0,
       inverse:new THREE.Matrix4(),velocity:new THREE.Vector3(),destroyed:false});
   }
   lane(street,5.2,18,[49,211,369,465,628,839,1045]);
@@ -54,24 +54,71 @@ export function createTraffic(campus,street,eastRoad,westRoad) {
   batch(new THREE.PlaneGeometry().rotateX(-Math.PI/2),shade,[[0,.15,0,8.25,.1,3.56,0xffffff]]);
   const pose=new THREE.Matrix4(),world=new THREE.Matrix4();
   let time=0,terrain=null;
-  const tilt=new THREE.Matrix4();
-  function update(seconds) {
-    time=seconds;
-    cars.forEach(({path,length,offset,speed,start,destroyed,inverse,velocity},index)=>{
+  const tilt=new THREE.Matrix4(),roll=new THREE.Matrix4();
+  const {clamp,euclideanModulo,damp}=THREE.MathUtils;
+  const braking=22,acceleration=7;
+  function position(car){
+    const t=car.distance/car.length;
+    car.path.getPointAt(t,car.point);
+    car.path.getTangentAt(t,car.tangent);
+    car.point.x-=car.tangent.z*car.offset;
+    car.point.z+=car.tangent.x*car.offset;
+  }
+  for(const car of cars){
+    car.point=new THREE.Vector3();car.tangent=new THREE.Vector3();
+    position(car);
+  }
+  const ahead=new THREE.Vector3();
+  function advance(dt,pedestrian){
+    // Decide all target speeds before moving any vehicle, so following distance
+    // does not depend on the drawing order of the instanced cars.
+    for(const car of cars){
+      const {point,tangent,speed,path,distance,length,pace}=car,sign=Math.sign(speed);
+      const look=clamp(distance+sign*12,0,length);
+      path.getTangentAt(look/length,ahead);
+      const turn=sign*(tangent.x*ahead.z-tangent.z*ahead.x)/12;
+      let goal=Math.min(Math.abs(speed),Math.sqrt(2.8/Math.max(.0001,Math.abs(turn))));
+      if(pedestrian&&!car.destroyed){
+        const x=pedestrian.x-point.x,z=pedestrian.z-point.z;
+        const gap=sign*(x*tangent.x+z*tangent.z);
+        if(gap>0&&Math.abs(x*tangent.z-z*tangent.x)<3.15){
+          goal=Math.min(goal,Math.sqrt(2*braking*Math.max(0,gap-7)));
+        }
+      }
+      for(const other of cars){
+        if(other===car||other.destroyed||other.path!==path||other.offset!==car.offset)continue;
+        const gap=euclideanModulo((other.distance-distance)*sign,length);
+        if(gap<42)goal=Math.min(goal,Math.sqrt(Math.max(0,other.pace**2+2*braking*(gap-13))));
+      }
+      car.next=pace+clamp(goal-pace,-braking*dt,acceleration*dt);
+      car.roll=damp(car.roll,clamp(-turn*pace*pace*.014,-.1,.1),6,dt);
+    }
+    for(const car of cars){
+      const sign=Math.sign(car.speed);
+      car.distance=euclideanModulo(car.distance+sign*(car.pace+car.next)*dt*.5,car.length);
+      car.pitch=damp(car.pitch,(car.next-car.pace)/dt*.0028,9,dt);
+      car.pace=car.next;
+      position(car);
+    }
+  }
+  function update(seconds,pedestrian=null) {
+    const elapsed=Math.max(0,seconds-time);time=seconds;
+    const steps=Math.ceil(elapsed/.05);
+    for(let i=0;i<steps;i++)advance(elapsed/steps,pedestrian);
+    cars.forEach(({point:{x,z},tangent:direction,speed,pace,pitch,roll:bank,destroyed,inverse,velocity},index)=>{
       if(destroyed)return;
-      const fraction=THREE.MathUtils.euclideanModulo(start+speed*seconds,length)/length;
-      const point=path.getPointAt(fraction),direction=path.getTangentAt(fraction);
-      const x=point.x-direction.z*offset,z=point.z+direction.x*offset;
       pose.makeRotationY(-Math.atan2(direction.z,direction.x)+(speed<0?Math.PI:0));
       const axle=side=>terrain?.cutHeight(x+side*direction.x,z+side*direction.z)??.78;
       const front=axle(Math.sign(speed)*2.61),back=axle(-Math.sign(speed)*2.61);
-      if(front!==back)pose.multiply(tilt.makeRotationZ(Math.atan2(front-back,5.22)));
+      pose.multiply(tilt.makeRotationZ(Math.atan2(front-back,5.22)));
       pose.setPosition(x,(front+back)/2,z);
-      inverse.copy(pose).invert();
-      velocity.copy(direction).multiplyScalar(speed);
-      for(const {mesh,transforms} of groups) transforms.forEach((matrix,part)=>{
-        mesh.setMatrixAt(index*transforms.length+part,world.multiplyMatrices(pose,matrix));
-      });
+      // The suspension moves the body and lamps while tyres stay on the road.
+      const chassis=tilt.makeRotationZ(pitch).multiply(roll.makeRotationX(bank)).premultiply(pose);
+      inverse.copy(chassis).invert();
+      velocity.copy(direction).multiplyScalar(Math.sign(speed)*pace);
+      groups.forEach(({mesh,transforms},group)=>transforms.forEach((matrix,part)=>{
+        mesh.setMatrixAt(index*transforms.length+part,world.multiplyMatrices(group===0||group===2?chassis:pose,matrix));
+      }));
     });
     for(const {mesh} of groups) mesh.instanceMatrix.needsUpdate=true;
   }
@@ -133,7 +180,7 @@ export function createTraffic(campus,street,eastRoad,westRoad) {
       });
       mesh.instanceMatrix.needsUpdate=true;
     }
-    return parts;
+    return {parts,velocity:car.velocity.clone()};
   }
   function repair(point,radius) {
     for(const car of cars)if(car.destroyed&&car.origin?.distanceTo(point)<=radius)car.destroyed=false;

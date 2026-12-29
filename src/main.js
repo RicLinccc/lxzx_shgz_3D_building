@@ -8,6 +8,7 @@ import { createWeather } from './weather.js';
 import { createOrbitMotion } from './orbitMotion.js';
 import { createIntro } from './intro.js';
 import { createGame } from './third.js';
+import { createSound } from './sound.js';
 
 const byId = name => document.getElementById(name);
 const message = byId('message');
@@ -111,16 +112,18 @@ function start(school) {
   let selected=0, overhead=false, animation=0, frame=0, manual=false;
   let walking=false,opening=true,previous=0,lastTraffic=0,elapsed=0;
   let landing=0,firstFrame=true;
-  const walk=createWalk(renderer.domElement,ground,switchWalkToOverview,render);
+  const sound=createSound();
+  const walk=createWalk(renderer.domElement,ground,switchWalkToOverview,render,sound);
   let game=null;
   async function play(event) {
     if(opening||walking||byId('walk').disabled) return;
+    sound.unlock();
     byId('walk').disabled=true;
     stop();
     // Pointer Lock requires the user gesture, before the async physics initialization.
     if(event.isTrusted&&event.pointerType!=='touch'&&matchMedia('(any-pointer:fine)').matches) walk.lock();
     try {
-      game??=await createGame(campus,damage,ground,spawns);
+      game??=await createGame(campus,damage,ground,spawns,sound,weather);
       walk.attach(game);
       walk.home(selected);
       mode(true);
@@ -174,6 +177,7 @@ function start(school) {
   function mode(enabled) {
     if(walking&&!enabled) sky.follow(null);
     walking=enabled;
+    sound.enable(enabled&&!opening);
     showTilt(false);
     weather.invalidate();
     walk.enable(enabled&&!opening);
@@ -198,11 +202,14 @@ function start(school) {
   }
   byId('returnGate').onclick=()=>walk.home();
   byId('walkTime').onclick=()=>{
+    byId('soundPanel').hidden=true;
+    byId('sound').setAttribute('aria-expanded','false');
     const expanded=document.body.classList.toggle('show-time');
     byId('walkTime').setAttribute('aria-expanded',expanded);
   };
   function tick(time) {
-    const delta=previous?Math.min(.1,(time-previous)/1000):0;
+    const frameTime=previous?(time-previous)/1000:0;
+    const delta=Math.min(.1,frameTime);
     previous=time;
     if(opening) {
       landing=intro.tick(time);
@@ -215,7 +222,7 @@ function start(school) {
       requestAnimationFrame(tick);
       return;
     }
-    if(game?.tick(delta)) {
+    if(game?.tick(delta,frameTime)) {
       byId('restore').hidden=!damage.blocks;
       if(walking) sky.follow(walk.camera.position);
       else renderer.shadowMap.needsUpdate=true;
@@ -226,7 +233,7 @@ function start(school) {
     if(!reduce.matches) {
       elapsed+=delta;
       if(time-lastTraffic>=(walking?32:85)) {
-        traffic.update(elapsed);lastTraffic=time;render();
+        traffic.update(elapsed,walk.pedestrian);lastTraffic=time;render();
       }
     }
     requestAnimationFrame(tick);
