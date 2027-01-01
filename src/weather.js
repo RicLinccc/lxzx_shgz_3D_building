@@ -77,7 +77,7 @@ export function createWeather(mist,aerialMist,orbitRadius,refresh) {
   const particles=Array.from({length:1200},(_,index)=>({
     left:index*.618034%1,top:index*.7548777%1,size:.38+.62*(index*.414214%1)
   }));
-  function draw(time,walking,still) {
+  function draw(time,walking,still,seconds) {
     if(layer.hidden) return;
     const snow=name==='snow',falling=snow||name==='rain';
     if(!dirty&&(still||!falling||time-previous<32)) return;
@@ -90,7 +90,7 @@ export function createWeather(mist,aerialMist,orbitRadius,refresh) {
       brush.drawImage(clouds,0,0,width,height);
     }
     if(!falling) return;
-    const seconds=still?0:time/1000;
+    if(still)seconds=0;
     const count=Math.min(particles.length,Math.ceil(width*height/(snow?2100:1350)));
     brush.strokeStyle='#d9efff';brush.fillStyle='#f7fcff';
     for(let index=0;index<count;index++) {

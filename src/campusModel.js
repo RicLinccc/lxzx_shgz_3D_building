@@ -168,14 +168,17 @@ export function createCampusModel(scene,centerX,centerZ) {
       groundLight.opacity=amount*.53;
       groundLight.visible=amount>0;
     }
-    function walkSurface(left,depth) {
+    function contains(left,depth) {
       let inside=false;
       for(let index=0;index<walkOutline.length;index++) {
         const [start,near]=walkOutline[index], [end,far]=walkOutline[(index+1)%walkOutline.length];
         if((near>depth)!==(far>depth)&&left<start+(end-start)*(depth-near)/(far-near)) inside=!inside;
       }
-      if(!inside) return null;
-      if(damage.blocks?.(left,depth)) return null;
+      return inside;
+    }
+    function walkSurface(left,depth) {
+      if(!contains(left,depth))return null;
+      if(damage.blocks?.(left,depth))return null;
       const grid=damage.blocks?fixedCells:solidCells;
       for(const [center,row,halfWidth,halfDepth,cosine,sine] of grid.get(cellKey(cell(left),cell(depth)))??[]) {
         const across=left-center,along=depth-row;
@@ -192,6 +195,14 @@ export function createCampusModel(scene,centerX,centerZ) {
     }
     ground.inWater=(x,z)=>!!damage.water?.contains(x,z)&&
       (ground(x,z)??Infinity)<damage.water.level;
+    // Route queries stay independent of transient traffic. Walkers test both.
+    ground.vehicleAt=(x,z)=>traffic.blocks?.(x,z)||damage.vehicleBlocks?.(x,z);
+    // Footprint restrictions at street level do not extend infinitely into the sky.
+    ground.airFloor=(x,z)=>{
+      if(!contains(x,z))return null;
+      const h=heightAt(x,z)??.78;
+      return damage.water?.contains(x,z)?h:damage.terrain?.cutHeight(x,z)??h;
+    };
     return {bounds,setNight,ground,traffic,campus,damage};
   }
   return {campus,damage,solids,random,put,box,line,shape,cubes,steel,windows,bulbs,pools,round,crown,cypress,foliage,finish,

@@ -162,13 +162,14 @@ export function toddler() {
     swap=reduced.matches?0:1;
   }
   equip(0);
-  function pose(dt,speed,aim,kick,{first,inspect,altitude,lean}) {
-    const air=altitude>0;
+  function pose(dt,speed,aim,kick,{first,inspect,altitude,lean,flying}) {
+    const air=flying||altitude>0;
     if(!reduced.matches)t+=dt;
     const lastStep=Math.floor(phase/Math.PI);
     phase+=Math.min(speed*1.24,15)*dt;
     const stride=air?0:Math.min(speed/7,1);
-    feet.forEach((leg,i)=>leg.rotation.x=air?(i ? .45 : -.57):(i?1:-1)*Math.sin(phase)*stride*.54);
+    feet.forEach((leg,i)=>leg.rotation.x=flying?-.33+(i?.13:-.13)+.06*Math.sin(t*3+i):
+      air?(i ? .45 : -.57):(i?1:-1)*Math.sin(phase)*stride*.54);
     const bob=.009*Math.sin(t*3)+.045*stride*Math.abs(Math.sin(phase));
     torso.position.y=bob;torso.position.z=kick*.068;
     const side=reduced.matches?0:lean?.x??0,drive=reduced.matches?0:lean?.y??0;

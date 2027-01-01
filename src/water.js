@@ -1,18 +1,41 @@
 import * as T from 'three';
+import { detailMaps, extendMaterial } from './surfaces.js';
+
+function wavePool(water) {
+  return water.waves??=Array.from({length:12},()=>new T.Vector4(0,0,9,0));
+}
 
 // Waves are shaded on the actual pond outline so they never extend over the bank.
-export function createWater(campus,water,play){
-  const {level,mesh,contains}=water;
-  const waves=Array.from({length:12},()=>new T.Vector4(0,0,9,0));
-  const mat=mesh.material;
-  mat.onBeforeCompile=shader=>{
-    shader.uniforms.waves={value:waves};
-    shader.vertexShader='varying vec2 waterPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\nwaterPoint=position.xz;');
-    shader.fragmentShader='varying vec2 waterPoint; uniform vec4 waves[12];\n'+shader.fragmentShader.replace(
+export function shadeWater(water,reflection) {
+  const mat=water.mesh.material;
+  Object.assign(mat,detailMaps(true),{roughness:.26});
+  mat.normalScale.setScalar(.27);
+  extendMaterial(mat,'water',shader=>{
+    Object.assign(shader.uniforms,reflection,{waves:{value:wavePool(water)}});
+    shader.vertexShader=`
+      varying vec2 waterPoint;
+      varying vec4 mirrorPoint;
+      uniform mat4 mirrorProjection;
+      uniform float flowTime;
+    `+shader.vertexShader.replace('#include <worldpos_vertex>',`
+      #include <worldpos_vertex>
+      waterPoint=position.xz;
+      mirrorPoint=mirrorProjection*worldPosition;
+      vRoughnessMapUv=waterPoint/19.;
+      vNormalMapUv=waterPoint/vec2(13.,7.)+flowTime*vec2(.022,.032);
+    `);
+    shader.fragmentShader=`
+      varying vec2 waterPoint;
+      varying vec4 mirrorPoint;
+      uniform vec4 waves[12];
+      uniform sampler2D mirrorMap;
+      uniform vec3 horizon;
+      uniform float flowTime, rain, mirrorStrength;
+    `+shader.fragmentShader.replace(
       '#include <color_fragment>',`
       #include <color_fragment>
       float foam=0., slope=0.;
+      vec2 ripple=vec2(0.);
       for(int i=0;i<12;i++){
         vec4 w=waves[i];
         if(w.z>=2.)continue;
@@ -20,14 +43,39 @@ export function createWater(campus,water,play){
         float u=d-w.z*(3.6+w.w*.92);
         float fade=(1.-w.z*.5)*min(1.,w.w*.65);
         float band=exp(-abs(u)*1.38);
-        slope+=sin(4.6*u)*band*fade;
+        float crest=sin(4.6*u)*band*fade;
+        slope+=crest;
+        ripple+=crest*(waterPoint-w.xy)/max(d,.001);
         foam+=fade*(band+.6*exp(-abs(u+1.3)*2.4)+.45*exp(-abs(u+2.6)*3.2));
         foam+=max(0.,1.-w.z*1.6)*smoothstep(0.,1.,max(0.,1.-d/max(.01,w.w)));
       }
       diffuseColor.rgb*=1.+slope*.84;
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.70,.97,1.),min(.92,foam));`);
-  };
-  mat.needsUpdate=true;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.70,.97,1.),min(.92,foam));`)
+      .replace('#include <normal_fragment_maps>',`
+        vec2 swell=texture2D(normalMap,vNormalMapUv).rg*2.-1.;
+        vec2 chop=texture2D(normalMap,waterPoint/vec2(5.,3.)-flowTime*vec2(.037,.054)).rg*2.-1.;
+        vec2 slopeXZ=(swell+chop*(.52+rain))*normalScale+.38*ripple;
+        normal=normalize(tbn*vec3(slopeXZ,1.));
+        diffuseColor.rgb*=.80+.30*texelRoughness.b+.26*swell.y;
+      `).replace('#include <opaque_fragment>',`
+        vec2 uv=.5+.5*mirrorPoint.xy/max(.001,mirrorPoint.w);
+        uv+=vec2(-1.,1.)*(normal.xy-nonPerturbedNormal.xy)*.038;
+        vec4 reflected=texture2D(mirrorMap,clamp(uv,0.,1.));
+        float border=min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y));
+        float visible=mirrorStrength*smoothstep(0.,.025,border)*step(.001,mirrorPoint.w);
+        vec3 sky=horizon*vec3(.46,.64,.81);
+        vec3 reflection=mix(sky,reflected.rgb+(1.-reflected.a)*sky,visible);
+        float fresnel=pow(1.-saturate(dot(geometryViewDir,normal)),3.);
+        float blend=(.29+.53*fresnel)*(1.-saturate(foam));
+        outgoingLight=mix(outgoingLight,reflection*vec3(.80,.97,1.),blend);
+        #include <opaque_fragment>
+      `);
+  });
+}
+
+export function createWater(campus,water,play){
+  const {level,contains}=water;
+  const waves=wavePool(water);
   const max=512,drops=[],dummy=new T.Object3D();
   const spray=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),
     new T.MeshBasicMaterial({color:0xbff5ff,transparent:true,opacity:.84,depthWrite:false}),max);

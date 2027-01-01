@@ -9,6 +9,11 @@ import { createOrbitMotion } from './orbitMotion.js';
 import { createIntro } from './intro.js';
 import { createGame } from './third.js';
 import { createSound } from './sound.js';
+import { createTimeScale } from './timeScale.js';
+import { dressCampus } from './surfaces.js';
+import { createReflection } from './reflection.js';
+import { createMotes } from './motes.js';
+import { createFilm } from './film.js';
 
 const byId = name => document.getElementById(name);
 const message = byId('message');
@@ -28,7 +33,7 @@ const lingxiPlaces = [
   ['西门',58,453,8,220,.55,.62,'M4 21V7l8-4 8 4v14M2 21h20M9 21v-6h6v6',true],
   ['综合楼',460,303,52,140,.14,.265,'M3 21V8l9-5 9 5v13M3 21h18M8 21v-6h8v6',true],
   ['教学内院',700,260,4,211,-.08,1.34,'',true],
-  ['走廊与楼梯',700,306,21,112,-.32,.34,'',true],
+  ['走廊与楼梯',700,306,21,99,-.56,.34,'',true],
   ['宿舍花园',136,388,3,118,.02,1.55,'',true],
   ['食堂外梯',340,314,13,107,.13,.62,'',true],
   ['看台雨棚',870,300,12,225,1.24,.73,'',true],
@@ -36,13 +41,17 @@ const lingxiPlaces = [
   ['玉苍报告厅',412,403,10,142,1.39,.30,'',true],
   ['宿舍南侧',245,435,15,443,-.37,.48,'',true],
   ['亲水台阶',552,380,0,123,1.15,.58,'',true],
-  ['跨河连廊',561,297,10,132,-.21,.29,'',true]
+  ['跨河连廊',561,297,10,132,-.21,.29,'',true],
+  ['北侧停车场',339,135,1,123,-.18,1.08,'',true],
+  ['会议室',392,274,6,88,-.16,1.03,'',true],
+  ['宿舍正门',204,388,1,69,Math.PI/2,.865,'',true,97],
+  ['荷花池',611,407,0,175,1.19,.57,'',true,184]
 ];
 
 function start(school) {
   const shuren=school==='shuren';
   const places=shuren?shurenPlaces:lingxiPlaces;
-  const detailIndices=shuren?places.map((_,i)=>i).slice(6):[10,19,20,11,12,13,18,17,14,6,16,15];
+  const detailIndices=shuren?places.map((_,i)=>i).slice(6):[10,24,19,20,11,12,23,13,18,17,14,22,21,6,16,15];
   const north=shuren?northAngle:0;
   if(shuren) {
     document.body.classList.add('shuren');
@@ -104,17 +113,30 @@ function start(school) {
   aerialMist.color=mist.color;
   const weather=createWeather(mist,aerialMist,orbitRadius,()=>sky.refresh());
   const sky=createDaylight(scene,renderer,setNight,render,mist,weather);
+  const wetSurfaces=dressCampus(campus,damage);
+  const reflect=createReflection(renderer,scene,damage.water,mist);
+  const motes=createMotes(campus,damage.water,sky.lighting);
+  const drawFilm=createFilm(renderer,scene,sky.lighting);
   const nav=document.querySelector('nav');
   const details=byId('detail');
   for(const index of detailIndices) details.add(new Option(places[index][0],String(index)));
   details.onchange=()=>focus(Number(details.value));
   const needle=byId('compass').querySelector('svg');
   let selected=0, overhead=false, animation=0, frame=0, manual=false;
-  let walking=false,opening=true,previous=0,lastTraffic=0,elapsed=0;
+  let walking=false,opening=true,previous=0,elapsed=0;
   let landing=0,firstFrame=true;
   const sound=createSound();
+  const speedButton=byId('speed');
+  const clock=createTimeScale(speedButton,sound.setSpeed,()=>!opening);
   const walk=createWalk(renderer.domElement,ground,switchWalkToOverview,render,sound);
-  let game=null;
+  let game=null,loading;
+  function loadGame(){
+    return loading??=createGame(campus,damage,ground,spawns,sound,weather).then(value=>{
+      game=value;
+      game.enable(false);
+      return game;
+    }).catch(error=>{loading=null;throw error;});
+  }
   async function play(event) {
     if(opening||walking||byId('walk').disabled) return;
     sound.unlock();
@@ -123,7 +145,7 @@ function start(school) {
     // Pointer Lock requires the user gesture, before the async physics initialization.
     if(event.isTrusted&&event.pointerType!=='touch'&&matchMedia('(any-pointer:fine)').matches) walk.lock();
     try {
-      game??=await createGame(campus,damage,ground,spawns,sound,weather);
+      await loadGame();
       walk.attach(game);
       walk.home(selected);
       mode(true);
@@ -143,6 +165,27 @@ function start(school) {
     render();
   };
   const descent=camera.clone();
+  // 两个航拍近景以目标平面为缩放基准，保留轨道相机的旋转、平移和缩放。
+  const aerial=new THREE.PerspectiveCamera(40,1,.5,4500);
+  const detailMist=aerialMist.clone();
+  detailMist.color=mist.color;
+  let inverseDistance=0;
+  function aerialView(){
+    const view=orbit.camera;
+    scene.fog=aerialMist;
+    if(inverseDistance<1/3500)return view;
+    const distance=Math.max(1/inverseDistance,view.right/view.zoom);
+    // 雾距相对于对焦点保持不变，切换近景时避免远处过渡帧被雾遮住。
+    detailMist.near=aerialMist.near-orbitRadius+distance;
+    detailMist.far=aerialMist.far-orbitRadius+distance;
+    scene.fog=detailMist;
+    aerial.aspect=view.right/view.top;
+    aerial.fov=THREE.MathUtils.radToDeg(2*Math.atan(view.top/(view.zoom*distance)));
+    aerial.position.copy(view.position).sub(orbit.target).setLength(distance).add(orbit.target);
+    aerial.quaternion.copy(view.quaternion);
+    aerial.updateProjectionMatrix();
+    return aerial;
+  }
   const tilt=byId('tilt'),tiltPanel=byId('tiltPanel');
   let tiltYaw=null;
   function showTilt(visible) {
@@ -177,6 +220,8 @@ function start(school) {
   function mode(enabled) {
     if(walking&&!enabled) sky.follow(null);
     walking=enabled;
+    if(enabled)byId('sound').before(speedButton);
+    else byId('climate').append(speedButton);
     sound.enable(enabled&&!opening);
     showTilt(false);
     weather.invalidate();
@@ -207,9 +252,22 @@ function start(school) {
     const expanded=document.body.classList.toggle('show-time');
     byId('walkTime').setAttribute('aria-expanded',expanded);
   };
+  document.addEventListener('visibilitychange',()=>{previous=0;});
+  reduce.addEventListener('change',()=>{
+    if(!opening&&!reduce.matches)loadGame().catch(console.error);
+  });
+  let changed=false;
+  function simulate(dt,cooldownTime,inputTime){
+    if(!reduce.matches){
+      elapsed+=dt;
+      traffic.update(elapsed,walk.flying||walk.height>5?null:walk.pedestrian);
+      render();
+    }
+    if(game?.tick(dt,cooldownTime))changed=true;
+    if(walk.tick(dt,inputTime))changed=true;
+  }
   function tick(time) {
-    const frameTime=previous?(time-previous)/1000:0;
-    const delta=Math.min(.1,frameTime);
+    const frameTime=previous&&!document.hidden?Math.max(0,(time-previous)/1000):0;
     previous=time;
     if(opening) {
       landing=intro.tick(time);
@@ -218,24 +276,20 @@ function start(school) {
         opening=false;
         controls.enabled=true;
         document.body.classList.remove('opening');
+        if(!reduce.matches)loadGame().catch(console.error);
       }
       requestAnimationFrame(tick);
       return;
     }
-    if(game?.tick(delta,frameTime)) {
+    changed=false;
+    if(frameTime>0)sky.tick(clock.advance(frameTime,simulate));
+    if(changed) {
       byId('restore').hidden=!damage.blocks;
       if(walking) sky.follow(walk.camera.position);
       else renderer.shadowMap.needsUpdate=true;
       render();
     }
-    if(walk.tick(delta)) render();
-    weather.draw(time,walking,reduce.matches);
-    if(!reduce.matches) {
-      elapsed+=delta;
-      if(time-lastTraffic>=(walking?32:85)) {
-        traffic.update(elapsed,walk.pedestrian);lastTraffic=time;render();
-      }
-    }
+    weather.draw(time,walking,reduce.matches,elapsed);
     requestAnimationFrame(tick);
   }
   const markers=places.map((place,index)=>{
@@ -256,7 +310,7 @@ function start(school) {
   function draw(time) {
     frame=0;
     if(!walking&&orbit.update(time,reduce.matches)) render();
-    const view=walking?walk.camera:opening?landingCamera():orbit.camera;
+    const view=walking?walk.camera:opening?landingCamera():aerialView();
     sky.orient(view.isPerspectiveCamera?view:null);
     const nearHorizon=view===orbit.camera&&Math.cos(orbit.pitch.value)*orbitRadius<view.top/view.zoom;
     if(nearHorizon) {
@@ -265,7 +319,11 @@ function start(school) {
       const foreground=mist.color.clone().multiplyScalar(.28).getHexString();
       byId('view').style.background=`linear-gradient(transparent ${horizon}%,#${groundColor} ${horizon}%,#${foreground} 100%)`;
     } else if(byId('view').style.background) byId('view').style.background='';
-    renderer.render(scene,view);
+    const rainy=weather.name==='rain';
+    wetSurfaces(rainy);
+    motes(elapsed);
+    reflect(view,time,elapsed,rainy);
+    drawFilm(view);
     if(walking) game.drawHands(renderer,view);
     if(firstFrame) {
       firstFrame=false;
@@ -336,10 +394,12 @@ function start(school) {
     }
     const begin=performance.now();
     const initial=orbit.target.clone(),angle=orbit.yaw.value,polar=orbit.pitch.value,initialZoom=orbit.camera.zoom;
+    const startInverse=inverseDistance,endInverse=!shuren&&!flat&&places[index][9]?1/places[index][9]:0;
     const delta=Math.atan2(Math.sin(yaw-angle),Math.cos(yaw-angle));
     function animate(time) {
       const progress=instant||reduce.matches?1:THREE.MathUtils.clamp((time-begin)/790,0,1);
       const ease=THREE.MathUtils.smootherstep(progress,0,1);
+      inverseDistance=THREE.MathUtils.lerp(startInverse,endInverse,ease);
       controls.target.lerpVectors(initial,target,ease);
       camera.position.setFromSphericalCoords(orbitRadius,polar+(pitch-polar)*ease,angle+delta*ease).add(controls.target);
       camera.zoom=initialZoom*(zoom/initialZoom)**ease;

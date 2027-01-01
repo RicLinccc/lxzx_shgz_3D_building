@@ -1,5 +1,6 @@
 import * as T from 'three';
 import R from '@dimforge/rapier3d-compat';
+import { extendMaterial } from './surfaces.js';
 
 // Sample the same half-unit lattice for the crater mesh, projectile tests and Rapier.
 const span=16, n=32, scale=n/span, width=2560, height=1280;
@@ -33,12 +34,15 @@ export function createTerrain(campus,world,land,surface,water) {
   }
   const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking});
   depth.onBeforeCompile=clip;
+  const clipped=new Set();
   for(const m of campus.children) {
     if(!m.isMesh||m===water?.mesh||m.position.y>1.66)continue;
     if(m.isInstancedMesh&&m.geometry.type!=='BoxGeometry'&&m.geometry.type!=='PlaneGeometry')continue;
     if(m.isInstancedMesh&&!m.castShadow&&!m.material.transparent)continue;
-    m.material.onBeforeCompile=clip;
-    m.material.needsUpdate=true;
+    if(!clipped.has(m.material)) {
+      extendMaterial(m.material,'excavation',clip);
+      clipped.add(m.material);
+    }
     if(m.castShadow)m.customDepthMaterial=depth;
   }
   function cutHeight(x,z) {
@@ -173,5 +177,5 @@ export function createTerrain(campus,world,land,surface,water) {
     }
     tiles.clear();cuts.clear();mask.image.data.fill(0);mask.needsUpdate=true;
   }
-  return {cutHeight,height:elevation,cover,dig,trace,repair,reset};
+  return {cutHeight,height:elevation,cover,dig,trace,repair,reset,get hasCuts(){return cuts.size>0;}};
 }

@@ -10,6 +10,8 @@ export function createWalk(canvas,ground,exit,render,sound) {
   const lean=new THREE.Vector2();
   let game,active=false,drag=null,pad=null,heading=0,pitch=.11;
   let left=474,depth=534,base=.51,altitude=0,verticalSpeed=0,blockedMotion=false;
+  let flying=false,elevated=false,lastJump=-Infinity,liftOff=0;
+  const headroom=2.26;
   let first=false,inspect=false,slot=0,blocked=!canvas.requestPointerLock,lastUnlock=-Infinity;
   const locked=()=>document.pointerLockElement===canvas;
   const mouse=createMouseLook();
@@ -20,7 +22,7 @@ export function createWalk(canvas,ground,exit,render,sound) {
     camera.updateProjectionMatrix();
   }
   function position(dt=0,speed=0) {
-    game?.view(camera,left,base+altitude,depth,heading,pitch,dt,speed,{first,inspect,altitude,lean});
+    game?.view(camera,left,base+altitude,depth,heading,pitch,dt,speed,{first,inspect,altitude,lean,flying});
   }
   function resetPad() {
     pad=null;axis.set(0,0);
@@ -30,11 +32,14 @@ export function createWalk(canvas,ground,exit,render,sound) {
     game?.release();
     velocity.set(0,0);lean.set(0,0);blockedMotion=false;
     keys.clear();drag=null;resetPad();inspect=false;
+    lastJump=-Infinity;liftOff=0;
+    if(flying)verticalSpeed=0;
     mouse.reset(performance.now());
   }
   function home(index=0) {
     release();
     ({left,depth,base,heading,pitch}=game.home(index));
+    setFlight(false);elevated=false;
     altitude=verticalSpeed=0;blockedMotion=false;
     position();render();
   }
@@ -45,8 +50,26 @@ export function createWalk(canvas,ground,exit,render,sound) {
     id('perspective').textContent=first?'第一人称':'第三人称';
     position();render();
   }
-  function jump() {
-    if(active&&altitude===0&&verticalSpeed===0){
+  function setFlight(enabled){
+    flying=enabled;
+    document.body.classList.toggle('flying',enabled);
+    id('jump').setAttribute('aria-label',enabled?'上升，双击退出飞行':'跳跃，双击飞行');
+    id('flightMode').hidden=!enabled;
+    id('jumpHelp').textContent=enabled?'上升':'跳跃';
+    id('flightHelp').textContent=enabled?'退出飞行':'飞行';
+    verticalSpeed=0;
+    liftOff=enabled ? .22 : 0;
+    if(enabled)elevated=true;
+  }
+  function jump(now) {
+    if(!active)return;
+    if(now>=lastJump&&now-lastJump<=320){
+      lastJump=-Infinity;
+      setFlight(!flying);
+      return;
+    }
+    lastJump=now;
+    if(!flying&&altitude===0&&verticalSpeed===0){
       verticalSpeed=9.3;sound?.play('jump');
     }
   }
@@ -84,7 +107,14 @@ export function createWalk(canvas,ground,exit,render,sound) {
   }
   choose(0);
   id('perspective').onclick=switchCamera;
-  id('jump').onpointerdown=e=>{e.preventDefault();jump();};
+  for(const name of ['jump','descend']){
+    const button=id(name);
+    button.onpointerdown=e=>{
+      e.preventDefault();button.setPointerCapture(e.pointerId);keys.add(name);
+      if(name==='jump')jump(e.timeStamp??performance.now());
+    };
+    button.onlostpointercapture=()=>keys.delete(name);
+  }
   const trigger=id('fire');
   trigger.onpointerdown=e=>{
     if(e.button!==0)return;
@@ -198,7 +228,7 @@ export function createWalk(canvas,ground,exit,render,sound) {
     if(actions.includes(code)){event.preventDefault();keys.add(code);return;}
     if(code==='Space')event.preventDefault();
     if(event.repeat)return;
-    if(code==='Space') jump();
+    if(code==='Space'){keys.add(code);jump(event.timeStamp??performance.now());}
     if(code==='KeyV') switchCamera();
     if(code==='KeyC'&&!first){game.release();inspect=true;position();}
     if(code==='KeyM')exit();
@@ -213,23 +243,67 @@ export function createWalk(canvas,ground,exit,render,sound) {
   addEventListener('blur',release);
   addEventListener('focus',release);
   document.addEventListener('visibilitychange',release);
-  function tick(delta) {
+  function spaceAt(x,z,y){
+    const terrain=ground.airFloor?ground.airFloor(x,z):ground(x,z);
+    if(terrain===null)return null;
+    const room=game.clearance?.(x,z,y,flying ? .08 : .48)??{floor:terrain,roof:Infinity};
+    room.floor=Math.max(terrain,room.floor);
+    return room;
+  }
+  function free(x,z){
+    if(!elevated&&!ground.stairwell?.(x,z))return !ground.vehicleAt?.(x,z)&&ground(x,z)!==null;
+    const y=base+altitude,room=spaceAt(x,z,y);
+    return !!room&&room.floor<=y+(flying ? .08 : .48)&&room.roof>=Math.max(y,room.floor)+headroom;
+  }
+  function moveVertical(dt,down){
+    const y=base+altitude;
+    const room=spaceAt(left,depth,y);
+    if(!room)return;
+    const {floor,roof}=room;
+    let next=y;
+    if(flying){
+      const up=keys.has('Space')||keys.has('jump')||liftOff>0;
+      liftOff=Math.max(0,liftOff-dt);
+      const target=down?-20:up?20:0;
+      verticalSpeed=THREE.MathUtils.damp(verticalSpeed,target,target?10:17,dt);
+      if(!target&&Math.abs(verticalSpeed)<.04)verticalSpeed=0;
+      next+=verticalSpeed*dt;
+    }else if(verticalSpeed||y-floor>.48){
+      next+=verticalSpeed*dt-11*dt*dt;
+      verticalSpeed-=22*dt;
+    }else next=floor;
+    const limit=Math.min(300,roof-headroom);
+    if(next>limit){next=limit;verticalSpeed=0;liftOff=0;}
+    if(next<=floor){
+      if(verticalSpeed< -3&&!ground.inWater?.(left,depth))sound?.play('land',null,Math.min(1,-verticalSpeed/12));
+      next=floor;verticalSpeed=0;
+      if(flying&&down)setFlight(false);
+    }
+    base=floor;altitude=next-floor;
+    // Keep floor collision active after landing on a rooftop or upper corridor.
+    elevated=flying||altitude>0||ground.stairwell?.(left,depth)||
+      Math.abs((ground(left,depth)??-Infinity)-floor)>.48;
+  }
+  function tick(delta,inputTime=delta) {
     if(!active)return false;
-    if(locked())mouse.consume(delta,look);
+    if(locked())mouse.consume(inputTime,look);
     document.body.classList.toggle('inspecting',inspect);
     const turn=keys.has('ArrowRight')-keys.has('ArrowLeft');
-    if(turn) heading-=turn*delta*1.68;
+    if(turn) heading-=turn*inputTime*1.68;
     const forward=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'))-axis.y;
     const right=keys.has('KeyD')-keys.has('KeyA')+axis.x;
-    const wet=ground.inWater?.(left,depth);
-    const speed=(keys.has('ShiftLeft')||keys.has('ShiftRight')?22:9)*(wet?.56:1);
+    const wet=!elevated&&ground.inWater?.(left,depth);
+    const down=keys.has('ShiftLeft')||keys.has('ShiftRight')||(flying&&keys.has('descend'));
+    const speed=flying?32:(down?22:9)*(wet?.56:1);
     const cos=Math.cos(heading),sin=Math.sin(heading);
     // Keep momentum in world space. Looking around must not rotate the velocity.
     wish.set(right*cos-forward*sin,-forward*cos-right*sin).clampLength(0,1).multiplyScalar(speed);
     const airborne=altitude>0||verticalSpeed>0;
     const driving=wish.lengthSq()>.001;
-    const acceleration=airborne?(driving?14:1.8):!driving?64:velocity.dot(wish)<0?92:70;
-    const steps=Math.max(1,Math.ceil(delta*60)),dt=delta/steps;
+    const acceleration=flying?(driving?78:108):airborne?(driving?14:1.8):!driving?64:velocity.dot(wish)<0?92:70;
+    // Keep airborne substeps shorter than a facade panel, even at full speed.
+    const rate=elevated?Math.max(60,Math.max(velocity.length(),wish.length())*4):60;
+    const steps=Math.max(1,Math.ceil(delta*rate)),dt=delta/steps;
     const vx=velocity.x,vz=velocity.y;
     const oldX=left,oldZ=depth;
     let contact=false;
@@ -237,12 +311,13 @@ export function createWalk(canvas,ground,exit,render,sound) {
       change.subVectors(wish,velocity).clampLength(0,acceleration*dt);
       const dx=(velocity.x+change.x*.5)*dt,dz=(velocity.y+change.y*.5)*dt;
       velocity.add(change);
-      if(dx&&ground(left+dx,depth)===null){
+      if(dx&&!free(left+dx,depth)){
         contact=true;velocity.x=0;
       }else left+=dx;
-      if(dz&&ground(left,depth+dz)===null){
+      if(dz&&!free(left,depth+dz)){
         contact=true;velocity.y=0;
       }else depth+=dz;
+      if(elevated||ground.stairwell?.(left,depth))moveVertical(dt,down);
     }
     const moved=Math.hypot(left-oldX,depth-oldZ);
     if(contact&&!blockedMotion&&Math.hypot(vx,vz)>3)sound?.play('bump',null,.48);
@@ -250,6 +325,10 @@ export function createWalk(canvas,ground,exit,render,sound) {
     const tilt=1/Math.max(.01,delta)/78;
     const ax=(velocity.x-vx)*tilt,az=(velocity.y-vz)*tilt;
     lean.lerp(change.set(ax*cos-az*sin,-ax*sin-az*cos).clampLength(0,1),1-Math.exp(-delta*12));
+    if(elevated){
+      position(delta,moved/Math.max(.001,delta));
+      return true;
+    }
     const surface=ground(left,depth)??base;
     const inWater=ground.inWater?.(left,depth);
     if(inWater&&base>surface){
@@ -277,12 +356,13 @@ export function createWalk(canvas,ground,exit,render,sound) {
     return true;
   }
   resize();
-  return {camera,resize,home,tick,lock,get pedestrian(){return active?{x:left,z:depth}:null;},attach(value){
+  return {camera,resize,home,tick,lock,get pedestrian(){return active?{x:left,z:depth}:null;},
+    get flying(){return flying;},get height(){return base+altitude;},attach(value){
     game=value;choose(0);
   },enable(value){
     active=value;release();game?.enable(value);
     document.body.classList.remove('inspecting');
-    if(!value&&locked())document.exitPointerLock();
+    if(!value){setFlight(false);if(locked())document.exitPointerLock();}
     if(value)position();
   }};
 }

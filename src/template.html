@@ -94,6 +94,17 @@
 #fire:disabled{background:#a0b8bd}#fire svg,#jump svg{width:30px;height:30px}
 .game-help{position:absolute;left:30px;bottom:31px;display:grid;grid-template-columns:auto auto;gap:7px 16px;text-shadow:0 1px 4px #000,0 0 6px #0009;font-weight:600;font-size:13px}
 .game-help b{color:#ffe0a2;margin-right:5px}
+#flightMode{position:absolute;top:85px;left:30px;display:flex;align-items:center;gap:7px;padding:6px 12px;border-radius:17px;border:1px solid #b8eaff6e;background:#123849df;color:#c2f2ff;font-size:13px;font-weight:600}
+#flightMode svg{width:16px}
+#descend,.game-help .down-help{display:none}
+.flying .game-help .down-help{display:inline}
+@media(max-width:760px),(pointer:coarse){
+  #flightMode{top:66px;left:13px}
+  .flying #descend{display:flex;position:absolute;bottom:68px;left:0;padding:0;width:48px;height:48px;border:2px solid #d0f2ff}
+  #descend svg{width:28px}
+  .flying #jump{background:#24667d}
+  .flying #power{margin-bottom:57px}
+}
 #perspective:before{content:'V';font:bold 12px Arial;border:1px solid #ffffff8c;color:#ffe0a2;border-radius:5px;padding:3px 5px}
 #hotbar{--slot:clamp(40px,4.1vw,56px);position:absolute;left:50%;bottom:max(22px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:3px;background:#13242dda;padding:4px;border-radius:6px;box-shadow:0 2px 6px #00152066,0 0 0 1px #e1f4ff61}
 #hotbar button{position:relative;display:grid;place-items:center;background:#27374399;border:0;box-shadow:inset 0 3px 0 #07151d80,inset 3px 0 0 #07151d80,inset -2px -2px 0 #fffbdf55;border-radius:2px;padding:0;width:var(--slot);height:var(--slot)}
@@ -150,6 +161,24 @@
 @media(pointer:coarse),(max-width:760px){.walk-top #sound{width:39px}#soundPanel{width:min(248px,calc(100vw - 155px));font-size:12px;gap:2px 6px;padding:8px 10px}}
 @media(max-width:410px){.walk-top #sound{width:32px}#soundPanel #mute{padding:0 8px}}
 @media(max-width:345px){.walk-top{gap:3px}.walk-top button{padding:0 5px}#walkWeather{display:none}#walkTime{font-size:0}#walkReadout{font-size:11px}}
+#speed{white-space:nowrap;touch-action:manipulation}
+#speed b{font:600 11px Arial;border:1px solid currentColor;border-radius:5px;padding:2px 4px;opacity:.8}
+#speed span{font:700 14px 'Segoe UI',sans-serif;font-variant-numeric:tabular-nums}
+.clock #speed{grid-column:1/-1;padding:0 10px;margin-top:5px;height:32px;background:#11767910;font-size:12px;font-weight:600}
+.clock #speed svg{width:16px}.clock #speed span{margin-left:auto}
+.clock #speed:hover,.clock #speed.changed{color:#fff;background:#106e70}
+.walk-top #speed{width:99px;padding:0;flex:none}.walk-top #speed :is(svg,em){display:none}
+#speed em{font-style:normal}.walk-top #speed b{color:#ffe0a2}
+.walk-top #speed.changed{background:#104f57ed;color:#91fff1;border-color:#8ae9deaa}
+@media(max-width:900px){.walking #restore{top:82px;right:30px}}
+@media(pointer:coarse),(max-width:760px){
+ .walk-top #speed{width:56px}.walk-top #speed b{display:none}#speed span{font-size:12px}
+ .clock #speed{height:28px;padding:0 6px;gap:5px;font-size:11px}.clock #speed b{display:none}
+ .walking #restore{top:64px;right:14px}
+}
+@media(max-width:455px){.walk-top #map svg,.walk-top #walkTime svg{display:none}.walk-top{gap:4px}.walk-top button{padding:0 6px}}
+@media(max-width:370px){#walkWeather{display:none}#walkTime{font-size:0;gap:0}#walkReadout{font-size:11px}.walk-top #speed{width:48px}}
+@media(max-height:540px){.clock #speed{height:26px;margin-top:2px}}
 </style>
 </head>
 <body class="opening">
@@ -188,6 +217,7 @@
 <button data-weather="fog" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 7h4a5 5 0 0 1 10 0h3M2 11h13m3 0h4M5 15h16M2 19h8m3 0h5"/></svg>雾天</button>
 <button data-weather="snow" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 2v20M3.3 7l17.4 10m-17.4 0L20.7 7M9 4l3 3 3-3M9 20l3-3 3 3M4 11l3.5-1.5L7 6m10 0-.5 3.5L20 11M4 13l3.5 1.5L7 18m10 0-.5-3.5L20 13"/></svg>下雪</button>
 </div>
+<button id="speed" type="button" aria-keyshortcuts="T" aria-label="模拟速度 1× · T 切换至 0.1×" title="模拟速度 1× · T 切换至 0.1×"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18a10 10 0 1 1 18 0M12 14l5-6M5 12h1M12 6v1M18 12h1"/><circle cx="12" cy="14" r="1.5"/></svg><em>模拟速度</em><b>T</b><span aria-live="polite">1×</span></button>
 </section>
 <label class="panel detail"><svg viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5"/><circle cx="12" cy="12" r="4"/></svg><select id="detail" aria-label="建筑近景"><option value="">建筑近景</option></select></label>
 <nav class="panel" aria-label="校园视角"></nav>
@@ -208,7 +238,8 @@
 <div class="walk-ui">
   <div class="game">
     <div class="aim"><svg viewBox="0 0 38 38"><path d="M19 3v8m0 16v8M3 19h8m16 0h8"/><circle cx="19" cy="19" r="1.6" fill="#ffcc70"/></svg></div>
-    <div class="game-help"><span><b>WASD</b>移动</span><span><b>Space</b>跳跃</span><span><b>左键</b>发射</span><span id="mouseHint"></span></div>
+    <div id="flightMode" role="status" hidden><svg viewBox="0 0 24 24"><path d="M3 20 12 3l9 17-9-5z"/></svg>飞行中</div>
+    <div class="game-help"><span><b>WASD</b>移动</span><span><b>Space</b><span id="jumpHelp">跳跃</span></span><span><b>左键</b>发射</span><span id="mouseHint"></span><span><b>双击空格</b><span id="flightHelp">飞行</span></span><span class="down-help"><b>Shift</b>下降</span></div>
     <template id="launcherIcon">
       <svg viewBox="0 0 48 48" aria-hidden="true"><g transform="rotate(-42 24 24)">
         <path fill="#101d26" d="M3 15h6v2h33v13H29v6h-5v-6h-6v7h-6v-7H9v2H3z"/>
@@ -221,7 +252,8 @@
     <div class="disclaimer">⚠️虚拟物理效果演示，现实请勿模仿</div>
     <div class="game-controls">
       <div id="power" role="group" aria-label="炮弹威力"><span>威力 · Q</span><button aria-pressed="false">低</button><button aria-pressed="true">中</button><button aria-pressed="false">高</button></div>
-      <button id="jump" aria-label="跳跃"><svg viewBox="0 0 32 32"><path d="M16 24V6M8 14l8-8 8 8M6 27h20" stroke-width="2.5"/></svg></button>
+      <button id="descend" aria-label="下降"><svg viewBox="0 0 32 32"><path d="M16 5V23M8 15l8 8 8-8M6 27h20" stroke-width="2.5"/></svg></button>
+      <button id="jump" aria-label="跳跃，双击飞行"><svg viewBox="0 0 32 32"><path d="M16 24V6M8 14l8-8 8 8M6 27h20" stroke-width="2.5"/></svg></button>
       <button id="fire" aria-label="发射火箭弹" title="发射火箭弹 (左键)"><svg viewBox="0 0 32 32"><path d="M10 16 21 5l7-1-1 7-11 11zM10 16l-6 1 5-6 6-1m1 12-1 6 6-5 1-6M6 26l4-4M4 22l2-2m4 8 2-2"/><circle cx="21" cy="11" r="2"/></svg></button>
     </div>
   </div>

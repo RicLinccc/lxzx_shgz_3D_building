@@ -8,13 +8,15 @@ import { effects } from './blast.js';
 const V=T.Vector3, id=k=>document.getElementById(k);
 // Positions in the original campus map, indexed like the overview bookmarks.
 const lingxiSpawns=[
-  [474,524,0,.23],[704,335,0,.28],[204,380,Math.PI/2,.21],
+  [474,524,0,.23],[704,335,0,.28],[211,380,Math.PI/2,.21],
   [474,398,-Math.PI/2,.04],[907,248,Math.PI/2,.046],[474,524,0,.21],
   [728,451,0,.23],[812,379,0,.035],[969,302,-Math.PI/2,.1],
   [75,436,2.36,.08],[460,367,0,.25],[700,261,Math.PI,.23],
-  [694,331,0,.28],[133,388,0,.21],[348,332,0,.27],
+  [692,331,0,.24],[133,388,0,.21],[348,332,0,.27],
   [912,304,Math.PI/2,.012],[676,415,Math.PI/2,0],[464,398,Math.PI/2,.12],
-  [250,450,0,.17],[475,382,-Math.PI/2,0],[536,330,-.64,.12]
+  [250,450,0,.17],[475,382,-Math.PI/2,0],[536,330,-.64,.12],
+  [290,135,-Math.PI/2,.07],[392,319,0,.14],[211,388,Math.PI/2,.10],
+  [676,437,1.12,.22]
 ];
 export async function createGame(campus,damage,ground,spawns=lingxiSpawns,sound,weather) {
   const physics=await fracture(campus,damage,(point,size)=>{
@@ -66,7 +68,7 @@ export async function createGame(campus,damage,ground,spawns=lingxiSpawns,sound,
     for(let r=0;r<=25;r++) for(let i=0;i<16;i++){
       const left=x+r*Math.cos(i*Math.PI/8),depth=z+r*Math.sin(i*Math.PI/8);
       const h=ground(left,depth);
-      if(h!==null) return {left,depth,base:h,heading:yaw,pitch};
+      if(h!==null&&!ground.vehicleAt?.(left,depth))return {left,depth,base:h,heading:yaw,pitch};
     }
     const [left,depth,heading]=spawns[0];
     return {left,depth,base:ground(left,depth)??.8,heading,pitch:.21};
@@ -94,7 +96,7 @@ export async function createGame(campus,damage,ground,spawns=lingxiSpawns,sound,
       local.y+=.24;
     } else {
       local.copy(anchor).addScaledVector(right,1.99*width).addScaledVector(forward,-distance);
-      local.y=Math.max(h+.44,local.y-state.altitude*.35);
+      local.y=Math.max(h+.44,local.y-Math.min(2,state.altitude)*.35);
     }
     const viewMode=state.first?'first':state.inspect?'inspect':'shoulder';
     if(!state.first){
@@ -243,7 +245,7 @@ export async function createGame(campus,damage,ground,spawns=lingxiSpawns,sound,
   function ceiling(x,y,z,dy) {
     return physics.trace(new V(x,y,z),new V(x,y+dy+.035,z),true);
   }
-  return {home,view,fire,tick,reset,ceiling,drawHands:player.drawHands,equip,release,
+  return {home,view,fire,tick,reset,ceiling,clearance:physics.clearance,drawHands:player.drawHands,equip,release,
     cyclePower(){if(slot===0)select((power+1)%3);},enable(v){
     active=v;player.root.visible=v;
     if(!v) clearShots();

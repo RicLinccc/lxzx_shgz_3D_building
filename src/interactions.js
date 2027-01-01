@@ -4,9 +4,11 @@ const paint=new T.MeshStandardMaterial({roughness:.55});
 const ice=new T.Color(0x7beaff);
 
 // Preserve the parts of a car as one movable object, including wheels and lights.
-function carModel(parts) {
+function carModel(parts,q=new Q()) {
   const bounds=new T.Box3(),group=new T.Group();
+  const unrotate=new M().makeRotationFromQuaternion(q.clone().invert());
   for(const {matrix,geometry,color} of parts) {
+    matrix.premultiply(unrotate);
     if(!geometry.boundingBox)geometry.computeBoundingBox();
     bounds.union(geometry.boundingBox.clone().applyMatrix4(matrix));
     const mesh=new T.Mesh(geometry,paint.clone());
@@ -16,8 +18,9 @@ function carModel(parts) {
   }
   const center=bounds.getCenter(new V());
   for(const child of group.children)child.position.sub(center);
-  group.position.copy(center);
-  return {center,size:bounds.getSize(new V()),q:new Q(),kind:'vehicle',color:new T.Color('white'),group};
+  center.applyQuaternion(q);
+  group.position.copy(center);group.quaternion.copy(q);
+  return {center,size:bounds.getSize(new V()),q,kind:'vehicle',color:new T.Color('white'),group};
 }
 
 export function interactions({campus,damage,bodies,query,distance,assemblies,detach,spawn,remove,wake,colliders,blast,play}) {
@@ -27,24 +30,31 @@ export function interactions({campus,damage,bodies,query,distance,assemblies,det
   function nearby(point,r) {
     return query(new T.Box3().setFromCenterAndSize(point,new V().setScalar(2*r)));
   }
+  function releaseCar({parts,q,velocity}) {
+    const item=carModel(parts,q);
+    item.velocity=velocity;
+    campus.add(item.group);
+    wake();
+    return spawn(item,item.center,0);
+  }
+  function parkedCar(tag){
+    const parts=[];
+    for(const part of assemblies.get(tag)){
+      const matrix=new M();
+      part.mesh.getMatrixAt(part.i,matrix);
+      parts.push({geometry:part.mesh.geometry,color:part.color,matrix});
+      detach(part);
+    }
+    if(parts.length)return releaseCar({parts});
+  }
   function lift(point,r=1.5,onlyCar=false) {
     const moving=damage.traffic?.take?.(point,r);
-    let item;
-    if(moving)item={...carModel(moving.parts),velocity:moving.velocity};
-    if(!item)for(const p of nearby(point,r)) {
-      if(!p.tag?.car||distance(p,point)>r)continue;
-      const car=[];
-      for(const part of assemblies.get(p.tag)) {
-        const matrix=new M();
-        part.mesh.getMatrixAt(part.i,matrix);
-        car.push({geometry:part.mesh.geometry,color:part.color,matrix});
-        detach(part);
-      }
-      item=carModel(car);
-      break;
+    if(moving)return releaseCar(moving);
+    for(const p of nearby(point,r)) {
+      if(p.tag?.car&&distance(p,point)<=r)return parkedCar(p.tag);
     }
-    if(!item&&onlyCar)return;
-    if(!item) {
+    if(!onlyCar) {
+      let item;
       let closest=r;
       for(const b of bodies) {
         if(b.rewind||b===held||b.frozen||b.delay>0)continue;
@@ -57,8 +67,6 @@ export function interactions({campus,damage,bodies,query,distance,assemblies,det
       return bodies.filter(b=>!b.rewind&&!b.frozen&&b.delay<=0&&position(b).distanceTo(point)<4)
         .sort((a,b)=>Number(a.chip)-Number(b.chip)||b.size.lengthSq()-a.size.lengthSq())[0];
     }
-    campus.add(item.group);
-    return spawn(item,point,0);
   }
   function drop(dir) {
     if(held&&bodies.includes(held)){
@@ -69,6 +77,7 @@ export function interactions({campus,damage,bodies,query,distance,assemblies,det
       held.body.setLinvel(velocity,true);
       if(dir)held.body.setAngvel(new V(1,2,0),true);
       held.thrown=!!dir;
+      if(held.group&&!dir)play?.('metal',held.body.translation(),.36);
     }
     held=null;
   }
@@ -233,6 +242,6 @@ export function interactions({campus,damage,bodies,query,distance,assemblies,det
   function clear() {
     drop();fields.length=repairs.length=frost.length=0;
   }
-  return {grab,drop,freeze,iceTarget,bubble,vortex,rewind,breakIce,update,clear,fields,frost,repairs,bodies,ice,
+  return {grab,drop,freeze,iceTarget,bubble,vortex,rewind,breakIce,update,clear,fields,frost,repairs,bodies,ice,releaseCar,parkedCar,
     get held(){return held&&bodies.includes(held)?held:null;}};
 }

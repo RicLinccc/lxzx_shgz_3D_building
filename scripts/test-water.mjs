@@ -16,7 +16,16 @@ for(const build of [buildCampus,buildShuren]){
   const ray=(x,z)=>sim.trace(v(x,4,z),v(x,-15,z),true)?.y;
   const lingxi=build===buildCampus;
   if(lingxi){
-    assert.equal(ground.inWater(630,378),false,'island');
+    for(const [x,z] of [[630,378],[648,404],[643,454]]){
+      assert.equal(water.contains(x,z),false,'island');
+      assert.ok(ground(x,z)>water.level&&ground(x,z)<0);
+      assert.ok(Math.abs(ray(x,z)-ground(x,z))<.01,'island ground and ray agree');
+    }
+    for(const [x,z] of [[605,393],[639,385],[641,436],[660,409],[626,454],[644,471]]){
+      assert.ok(ground.inWater(x,z),'channel at '+x+','+z);
+      assert.ok(Math.abs(ray(x,z)-water.level)<.01);
+    }
+    assert.ok(!water.contains(606,454)&&!water.contains(676,415),'car park and gym path');
     // Loss of a bearing drops the centre, well beyond the impact radius.
     sim.blast(v(270,1,175),2);
     assert.ok(ground.inWater(270,196));

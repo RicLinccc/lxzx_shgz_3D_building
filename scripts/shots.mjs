@@ -22,6 +22,8 @@ const shuren=process.argv.includes('--shuren');
 const soundCheck=process.argv.includes('--sound');
 const roam=process.argv.includes('--roam');
 const waterCheck=process.argv.includes('--water');
+const flyCheck=process.argv.includes('--fly');
+const speedCheck=process.argv.includes('--speed');
 const OUT_DIR = resolve(ROOT, shuren?'.qa/shuren':'.qa/angles');
 const PORT = 9333;
 const PROFILE = resolve(ROOT, '.qa/tmp/profile');
@@ -56,6 +58,11 @@ const SHOTS = [
   { name: '24-weather-night', preset: 0, weather: 'rain', hour: 0, viewport: {width:390,height:844,deviceScaleFactor:1,mobile:true} },
   { name: '25-intro', intro: true },
   { name: '26-main-dusk', detail: '综合楼', weather: 'clear', hour: 18, rotate: -148 },
+  { name: '27-detail-parking', detail: '北侧停车场' },
+  { name: '28-detail-meeting', detail: '会议室' },
+  { name: '29-detail-dorm', detail: '宿舍正门' },
+  { name: '30-detail-heya', detail: '走廊与楼梯' },
+  { name: '31-detail-pond', detail: '荷花池' },
 ];
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -152,7 +159,7 @@ try {
   const blank = await client.eval('document.getElementById("message").textContent');
   if (blank) throw new Error('场景未就绪：' + blank + (client.logs.length ? '\n' + client.logs.join('\n') : ''));
   if(shuren)await client.eval(`document.querySelector('[data-school="shuren"]').click();true`);
-  if (!waterCheck&&!soundCheck&&!roam&&!process.argv.includes('--tools')&&selected.some(shot => shot.intro)) {
+  if (!speedCheck&&!flyCheck&&!waterCheck&&!soundCheck&&!roam&&!process.argv.includes('--tools')&&selected.some(shot => shot.intro)) {
     await client.send('Emulation.setDeviceMetricsOverride', DESKTOP);
     const image = await settledScreenshot(client);
     await writeFile(resolve(OUT_DIR, '25-intro.png'), Buffer.from(image, 'base64'));
@@ -170,12 +177,81 @@ try {
     if(i>200)throw new Error('未进入校园总览 '+client.logs.join(' '));
     await sleep(100);
   }
-  await client.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  if(!speedCheck||!process.argv.includes('--flight'))
+    await client.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   const title=await client.eval('document.querySelector("h1").textContent');
   if(!title.includes(shuren?'树人中学':'灵溪中学'))throw new Error('学校不匹配 '+title);
   await client.eval(`const slider=document.getElementById('time');slider.value=900;slider.dispatchEvent(new Event('input'));true`);
 
-  if(waterCheck){
+  if(speedCheck){
+    const snapshot=async (name,width,height)=>{
+      await client.send('Emulation.setDeviceMetricsOverride',{...DESKTOP,width,height,mobile:width<760});
+      await client.eval('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))');
+      const {data}=await client.send('Page.captureScreenshot',{format:'png'});
+      await writeFile(resolve(OUT_DIR,name+'.png'),Buffer.from(data,'base64'));
+    };
+    const key=async()=>client.eval('window.dispatchEvent(new KeyboardEvent("keydown",{code:"KeyT"}));true');
+    const check=async expected=>{
+      const actual=await client.eval('document.querySelector("#speed span").textContent');
+      if(actual!==expected+'×')throw new Error('Speed '+actual+' expected '+expected);
+    };
+    await check(1);
+    await key();await check(.1);
+    await snapshot('speed-map',1100,700);
+    await client.eval('document.getElementById("walk").click();true');
+    for(let i=0;!await client.eval('document.body.classList.contains("walking")');i++){
+      if(i>120)throw new Error(client.logs.join(' '));
+      await sleep(100);
+    }
+    await check(.1);
+    await key();await check(.25);
+    await snapshot('speed-walk',960,600);
+    await snapshot('speed-mobile',375,812);
+    await client.eval('document.getElementById("speed").click();true');
+    await check(.5);
+    for(const rate of [1,2,4,8,16,.1]){
+      await key();await check(rate);
+    }
+    await client.eval('document.getElementById("map").click();true');
+    await check(.1);
+    console.log('Speed keyboard cycle, touch button and overview/character transitions passed.');
+  }else if(flyCheck){
+    await client.send('Emulation.setDeviceMetricsOverride',{...DESKTOP,width:960,height:600});
+    if(!shuren)await client.eval('const m=document.getElementById("detail");m.value=23;m.dispatchEvent(new Event("change"));true');
+    await client.eval('document.getElementById("walk").click();true');
+    for(let i=0;!await client.eval('document.body.classList.contains("walking")');i++){
+      if(i>120)throw new Error(client.logs.join(' '));
+      await sleep(100);
+    }
+    const snap=async name=>{
+      await client.eval('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))');
+      const {data}=await client.send('Page.captureScreenshot',{format:'png'});
+      await writeFile(resolve(OUT_DIR,name+'.png'),Buffer.from(data,'base64'));
+    };
+    await snap('fly-start');
+    await client.eval('document.getElementById("perspective").click();true');
+    await snap('fly-doors');
+    await client.eval('document.getElementById("perspective").click();true');
+    await client.eval(`new Promise(resolve=>{
+      const key=(type,code)=>window.dispatchEvent(new KeyboardEvent(type,{code}));
+      key('keydown','Space');key('keyup','Space');key('keydown','Space');
+      let last,elapsed=0;
+      function frame(t){
+        if(last)elapsed+=Math.min(.1,(t-last)/1000);
+        last=t;
+        if(elapsed<3.8)requestAnimationFrame(frame);
+        else {key('keyup','Space');resolve(true);}
+      }
+      requestAnimationFrame(frame);
+    })`);
+    if(!await client.eval('document.body.classList.contains("flying")'))throw new Error('flight failed');
+    for(const [type,touchPoints] of [['touchStart',[{x:280,y:150}]],['touchMove',[{x:280,y:446}]],['touchEnd',[]]])
+      await client.send('Input.dispatchTouchEvent',{type,touchPoints});
+    await snap('fly-high');
+    await client.send('Emulation.setDeviceMetricsOverride',{...DESKTOP,width:390,height:844,mobile:true});
+    await snap('fly-mobile');
+    console.log('Flight mode rendered on desktop and mobile');
+  }else if(waterCheck){
     await client.send('Emulation.setDeviceMetricsOverride',{...DESKTOP,width:960,height:600});
     await client.eval(shuren?'document.querySelectorAll("nav button")[3].click();true':
       'const detailMenu=document.getElementById("detail");detailMenu.value=20;detailMenu.dispatchEvent(new Event("change"));true');
@@ -323,7 +399,7 @@ try {
     await client.eval('document.getElementById("map").click();true');
     if(await client.eval('document.querySelector(".disclaimer").getClientRects().length'))throw new Error('warning visible in overview');
   }
-  for (const shot of waterCheck||soundCheck||roam||process.argv.includes('--tools')?[]:selected) {
+  for (const shot of speedCheck||flyCheck||waterCheck||soundCheck||roam||process.argv.includes('--tools')?[]:selected) {
     if (shot.intro) continue;
     await client.send('Emulation.setDeviceMetricsOverride', shot.viewport ?? DESKTOP);
     await sleep(400);

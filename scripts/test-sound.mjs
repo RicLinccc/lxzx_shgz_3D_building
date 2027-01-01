@@ -44,6 +44,14 @@ assert.equal(sources.length,3);
 for(let i=0;i<10;i++){mixer.follow('field','wind',point(i));mixer.frame();}
 assert.equal(sources.length,4);
 assert.ok(!sources[3].stopped);
+const normal=sources[0].playbackRate.value;
+mixer.setSpeed(.1);
+assert.equal(sources[0].playbackRate.value,normal*.1);
+assert.equal(sources[3].playbackRate.value,.1);
+mixer.setSpeed(16);
+assert.equal(sources[3].playbackRate.value,16);
+mixer.setSpeed(1);
+assert.equal(sources[0].playbackRate.value,normal);
 mixer.frame();assert.ok(sources[3].stopped);
 ui.volume.value='31';ui.volume.oninput();ui.mute.onclick();
 mixer.play('boom');

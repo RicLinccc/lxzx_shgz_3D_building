@@ -10,7 +10,7 @@ export function createSound() {
   const button=id('sound'),panel=id('soundPanel'),slider=id('volume'),mute=id('mute');
   const Context=globalThis.AudioContext??globalThis.webkitAudioContext;
   const bank=new Map(),voices=new Set(),loops=new Map(),last=new Map();
-  let ctx,input,master,active=false,volume=65,muted=false,listener,right;
+  let ctx,input,master,active=false,volume=65,muted=false,listener,right,speed=1;
   try {
     const data=JSON.parse(localStorage.getItem(key));
     if(Number.isFinite(data?.volume))volume=clamp(data.volume,1,100);
@@ -86,10 +86,11 @@ export function createSound() {
     if(intervals[name])last.set(name,now);
     const source=ctx.createBufferSource(),gain=ctx.createGain(),pan=ctx.createStereoPanner?.();
     source.buffer=buffer;source.loop=loop;
-    source.playbackRate.value=pitch*(loop?1:.94+.12*Math.random());
+    const rate=pitch*(loop?1:.94+.12*Math.random());
+    source.playbackRate.value=rate*speed;
     source.connect(gain);
     if(pan){gain.connect(pan);pan.connect(input);}else gain.connect(input);
-    const v={source,gain,pan};
+    const v={source,gain,pan,rate};
     locate(v,point,amount,true);
     voices.add(v);
     source.onended=()=>{
@@ -180,6 +181,10 @@ export function createSound() {
   });
   refresh();
   return {unlock,play,follow,frame,stopLoop,clear,
+    setSpeed(value){
+      speed=value;
+      for(const v of voices)v.source.playbackRate.setTargetAtTime(v.rate*speed,ctx.currentTime,.012);
+    },
     listen(position,axis){listener=position;right=axis;},
     enable(value){
       active=value;updateMaster();

@@ -69,7 +69,7 @@ for(let round=0;round<2;round++) {
 }
 console.log('Rotated long spans, glazing, impacts, adjacent structure and reset passed.');
 
-for(const [build,x,z,adjacent] of [[buildCampus,139,376.8,360],[buildShuren,165,488.3,477]]) {
+for(const [build,x,z,adjacent] of [[buildCampus,139,368.8,356],[buildShuren,165,488.3,477]]) {
   const sim=await setup(build(new T.Scene()));
   const initial=sim.height(x,z),intact=sim.height(x,adjacent);
   assert.ok(initial>30);

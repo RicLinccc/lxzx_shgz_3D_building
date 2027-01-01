@@ -4,6 +4,32 @@ const interpolate=(start,end,amount)=>new THREE.Color(start).lerp(new THREE.Colo
 const smooth=THREE.MathUtils.smoothstep;
 const clock=minutes=>`${String(Math.floor(minutes/60)).padStart(2,'0')}:${String(minutes%60).padStart(2,'0')}`;
 
+// A small linear panorama for diffuse skylight and filtered specular reflections.
+// Three builds the roughness mip chain once, independent of the clock slider.
+function skyLight() {
+  const w=256,h=w/2,pixels=new Uint8ClampedArray(w*h*4);
+  const ground=new THREE.Color(0x807768),zenith=new THREE.Color(0x659cdb);
+  const horizon=new THREE.Color(0xfbf3e2),color=new THREE.Color();
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++) {
+    const elevation=(y/h-.5)*Math.PI,angle=x/w*2*Math.PI;
+    const height=Math.sin(elevation);
+    const cloud=.5+.5*Math.sin(angle*6+height*22+Math.sin(angle*13));
+    const light=Math.max(0,Math.cos(angle)*Math.cos(elevation-.32))**22;
+    color.copy(horizon).lerp(height>0?zenith:ground,
+      height>0?Math.sqrt(height)*(1-.22*cloud):Math.min(1,-height*5));
+    const i=4*(y*w+x);
+    pixels[i]=255*(color.r+.48*light);
+    pixels[i+1]=255*(color.g+.37*light);
+    pixels[i+2]=255*(color.b+.25*light);
+    pixels[i+3]=255;
+  }
+  const map=new THREE.DataTexture(new Uint8Array(pixels.buffer),w,h);
+  map.mapping=THREE.EquirectangularReflectionMapping;
+  map.magFilter=map.minFilter=THREE.LinearFilter;
+  map.needsUpdate=true;
+  return map;
+}
+
 function paintSky(canvas,day,twilight,phase,weather,view) {
   const width=innerWidth, height=innerHeight, scale=Math.min(devicePixelRatio,2);
   if(canvas.width!==Math.round(width*scale)||canvas.height!==Math.round(height*scale)) {
@@ -86,6 +112,11 @@ export function createDaylight(scene,renderer,setNight,render,mist,weather) {
   const sky=document.getElementById('sky');
   const key=new THREE.DirectionalLight();
   const fill=new THREE.HemisphereLight();
+  const lighting={day:1,twilight:0,cover:0};
+  // PMREM needs a renderable half-float target. Retain full hemisphere fill
+  // on WebGL devices limited to 8-bit colour buffers.
+  if(renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float'))
+    scene.environment=skyLight();
   key.castShadow=true;
   Object.assign(key.shadow.camera,{left:-635,right:635,top:635,bottom:-635,near:50,far:2050});
   key.shadow.mapSize.setScalar(Math.min(renderer.capabilities.maxTextureSize,innerWidth<750?1024:2048));
@@ -105,7 +136,7 @@ export function createDaylight(scene,renderer,setNight,render,mist,weather) {
     key.shadow.bias=point?-.000025:-.00026;
     renderer.shadowMap.needsUpdate=true;
   }
-  let timer=0,lastYaw,lastPitch,skyState,followClock=true;
+  let playing=false,cycleTime=0,lastYaw,lastPitch,skyState,followClock=true;
   const realTime=document.getElementById('realTime');
   const beijing=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
   function realMinutes() {
@@ -141,6 +172,7 @@ export function createDaylight(scene,renderer,setNight,render,mist,weather) {
     realTime.setAttribute('aria-pressed',followClock);
     mist.color.copy(interpolate(0x17294a,0xd5edf4,day).lerp(new THREE.Color(0xffbd96),twilight));
     const climate=weather.apply(day);
+    Object.assign(lighting,{day,twilight,cover:climate.cover});
     document.getElementById('period').textContent=label;
     slider.setAttribute('aria-valuetext',`${clock(minutes)} ${label}`);
     document.body.classList.toggle('night',day<.45);
@@ -149,28 +181,38 @@ export function createDaylight(scene,renderer,setNight,render,mist,weather) {
     key.position.add(key.target.position);
     key.color.copy(interpolate(0x92bcff,0xfff4de,day).lerp(new THREE.Color(0xff9851),twilight));
     key.intensity=(.52+day*1.77)*(.28+.72*smooth(Math.abs(altitude),0,.42))*smooth(Math.abs(altitude),0,.06);
-    fill.color.copy(interpolate(0x8caee9,0xf5faff,day));
-    fill.groundColor.copy(interpolate(0x7084b2,0xe2e2df,day));
+    fill.color.copy(interpolate(0x8caee9,0xd7e8ff,day)).lerp(new THREE.Color(0xfcb69c),twilight*.62);
+    fill.groundColor.copy(interpolate(0x646f98,0xe5d4bd,day));
     key.intensity*=climate.direct;
     fill.color.lerp(mist.color,climate.cover*.42);
-    fill.intensity=(.57+1.17*day)*climate.ambient;
+    fill.intensity=(.59+1.13*day)*climate.ambient*(scene.environment ? .72 : 1);
+    scene.environmentIntensity=(.04+.27*day)*(1-.42*climate.cover);
+    scene.environmentRotation.y=Math.atan2(sunOffset.z,-sunOffset.x);
     setNight(night);
     skyState=[day,twilight,phase,weather];
     lastYaw=NaN;
     renderer.shadowMap.needsUpdate=true;
     render();
   }
+  function tick(dt) {
+    if(!playing)return;
+    cycleTime+=dt;
+    const steps=Math.floor((cycleTime+1e-9)/.15);
+    if(!steps)return;
+    cycleTime-=steps*.15;
+    let minutes=Number(slider.value);
+    for(let i=0;i<steps;i++)minutes=minutes>=1440?0:Math.min(minutes+5,1440);
+    slider.value=minutes;
+    refresh();
+  }
   function cycle(play) {
-    clearInterval(timer);
-    timer=play?setInterval(()=>{
-      slider.value=Number(slider.value)>=1440?0:Number(slider.value)+5;
-      refresh();
-    },150):0;
+    playing=play;
+    cycleTime=0;
     toggle.setAttribute('aria-pressed',play);
     toggle.title=play?'暂停时间':'播放一天';
     toggle.setAttribute('aria-label',toggle.title);
   }
-  toggle.onclick=()=>{followClock=false;cycle(!timer);refresh();};
+  toggle.onclick=()=>{followClock=false;cycle(!playing);refresh();};
   slider.oninput=()=>{followClock=false;cycle(false);refresh();};
   for(const preset of document.querySelectorAll('[data-hour]')) preset.onclick=()=>{
     followClock=false;cycle(false);slider.value=Number(preset.dataset.hour)*60;refresh();
@@ -182,5 +224,5 @@ export function createDaylight(scene,renderer,setNight,render,mist,weather) {
   }
   scheduleMinute();
   document.addEventListener('visibilitychange',()=>{if(document.hidden) cycle(false);else syncRealTime();});
-  return {refresh,orient,follow};
+  return {refresh,orient,follow,lighting,tick};
 }
